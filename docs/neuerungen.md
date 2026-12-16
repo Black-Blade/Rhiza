@@ -3,8 +3,25 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375
+## 16.12.2026 · Version 0.1.375–0.1.426
 
+- **Bitte zuerst lesen:** README, Anleitung, Installation und die Seite „Update“ sagen jetzt klar: privates Projekt, Nutzung auf
+  eigene Gefahr ohne Haftung, bei einem Fehler kann das Internet im Haus ausfallen, behoben wird er, wenn Zeit ist.
+- **Zertifikat auch für die OPNsense-Oberfläche** (Empfang, Vorgabe aus): Rhiza trägt sein Zertifikat in die OPNsense ein und
+  erneuert es dort von selbst. Keine Browser-Warnung mehr, wenn du sie über ihren Namen öffnest. Läuft die Oberfläche mit
+  dem neuen Zertifikat nicht, kommt das alte von selbst zurück.
+- **Echter Absender** (Empfang, Vorgabe aus): Geräte, die von unterwegs über einen Server mit fester Adresse kommen, stehen im
+  Query-Log mit ihrer echten Adresse und Port statt nur mit der Adresse des Servers. Dafür läuft auf dem Server ein
+  kleiner Docker-Dienst (`contrib/vps`), der nur mitliest und meldet. Fällt er aus, läuft DNS normal weiter. Warum man das
+  braucht und wie man es installiert (auch mit Portainer): Anhang „Echter Absender“.
+- **Root-Liste lokal halten** (Auflösung → „Root-Server“, Vorgabe aus): Rhiza holt die Liste aller Endungen, prüft Signatur
+  und Prüfsumme und fragt Root dann nicht mehr. Läuft weiter, wenn Root nicht erreichbar ist; Tippfehler bei der Endung
+  bleiben im Haus.
+- **Root-Server:** Tabelle, wie schnell die 13 Root-Server gerade antworten.
+- **Query-Log lädt schneller:** Die Trefferzahlen werden gemerkt, gezählt werden nur noch neue Anfragen. Mit 3,6 Millionen
+  Einträgen vorher 25–250 ms je Abruf, jetzt unter 1 ms (gemessen auf einem Mac; nur der erste Abruf mit einem neuen Filter zählt noch alles).
+- **Query-Log: neue Spalte „Cache noch“** zwischen Status und Dauer: so lange kommt die Antwort jetzt noch aus dem Cache,
+  darunter die volle Haltezeit (TTL). Zählt im Browser weiter.
 - **Sicherheit: Anmelde-Bremse gilt auch für gleichzeitige Versuche.** Bisher zählte ein Fehlversuch erst nach der Prüfung,
   viele Versuche auf einmal kamen deshalb alle durch. Jetzt sind es höchstens 5 je Minute und Absender, auch beim
   Ändern des Passworts und beim Bestätigen eines Updates.
@@ -15,6 +32,7 @@ Die installierte Version steht oben in der Übersicht und unter **Update**.
 - **Sicherheit: Token bleiben auf ihrem Server.** Leitet der Update- oder Gotify-Server auf einen anderen Server um, geht
   der Token nicht mehr mit. Umleitungen von https auf http werden abgelehnt.
 - **Behoben:** Kaputte Anfragen (falsche Längenangabe, überlange Zeilen) bekommen eine saubere Fehlermeldung.
+- **Anleitung:** neuer Abschnitt „Fragen, Fehler, Wünsche“ in Teil 5 – wohin damit und was vorher unkenntlich zu machen ist.
 
 ## 15.12.2026 · Version 0.1.352–0.1.365
 

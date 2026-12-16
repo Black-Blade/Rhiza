@@ -199,6 +199,27 @@ class Cache:
                 out += [rd.address for rd in hit.rrset]
         return out
 
+    def lifetime(self, name: dns.name.Name, rdtype: int) -> tuple[float, int] | None:
+        """(Restzeit, TTL beim Eintragen) in s: so lange käme diese Antwort noch aus dem Cache – bei CNAME-Ketten zählt
+        das Glied, das zuerst abläuft. None = nicht (mehr) ganz im Cache. Nur Ansehen: ändert weder Reihenfolge noch „used“."""
+        now, best = self.clock(), None
+        for _ in range(12):
+            hit = next((e for e in (self._d.get(self._key(name, t)) for t in (NX, rdtype, dns.rdatatype.CNAME))
+                        if e is not None and e.expires > now), None)
+            n = name
+            while hit is None and len(n.labels) > 1:          # RFC 8020: Vorfahr gibt es nicht
+                n = n.parent()
+                e = self._d.get(self._key(n, NX))
+                hit = e if e is not None and e.expires > now else None
+            if hit is None:
+                return None
+            if best is None or hit.expires - now < best[0]:
+                best = (hit.expires - now, hit.orig_ttl)
+            if hit.rrset is None or hit.rrset.rdtype == rdtype:
+                return best
+            name = hit.rrset[0].target                        # CNAME: weiter beim Ziel
+        return None
+
     def flush(self) -> None:
         self._d.clear()
 

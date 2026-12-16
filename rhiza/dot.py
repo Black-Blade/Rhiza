@@ -290,7 +290,7 @@ class DotServer:
 
     # ------------------------------------------------------------------ Verbindungen
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        peer = writer.get_extra_info("peername")[0]
+        peer, port = writer.get_extra_info("peername")[:2]
         sslobj = writer.get_extra_info("ssl_object")
         sni = self._sni.pop(id(sslobj), None) if sslobj is not None else None
         srv = self.srv
@@ -302,7 +302,7 @@ class DotServer:
         lock = asyncio.Lock()
 
         async def answer(data):
-            resp = await srv.handle(data, peer, udp=False, who=who)
+            resp = await srv.handle(data, peer, udp=False, who=who, via=("tcp", peer, port))
             if resp is not None and not writer.is_closing():
                 async with lock:
                     try:

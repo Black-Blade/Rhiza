@@ -80,9 +80,13 @@ CREATE TABLE IF NOT EXISTS queries (
     rcode  INTEGER NOT NULL,
     answer TEXT,
     ms     REAL,
-    reason TEXT
+    reason TEXT,
+    origin TEXT                  -- echter Absender „IP:Port“ hinter einer Weiterleitung (absender.py), meist NULL
 );
 CREATE INDEX IF NOT EXISTS queries_ts ON queries (ts);
+-- Merkliste (absender.py): „tcp 10.9.0.1 57550“ -> echter Absender; „beat 10.9.0.1“ = letzte Meldung von dort
+-- ts = seit wann diese Zuordnung gilt, seen = zuletzt bestätigt
+CREATE TABLE IF NOT EXISTS origin (k TEXT PRIMARY KEY, real TEXT NOT NULL, ts REAL NOT NULL, seen REAL NOT NULL) WITHOUT ROWID;
 -- je Client die letzte Anfrage: „Clients gesamt“ ohne Durchlauf über alle Zeilen (beim Schreiben
 -- mitgepflegt, prune() löscht mit derselben Grenze -> gleich count(DISTINCT client) FROM queries)
 CREATE TABLE IF NOT EXISTS clients (client TEXT PRIMARY KEY, last REAL NOT NULL) WITHOUT ROWID;
@@ -177,6 +181,12 @@ def _answer_text(rrsets, limit: int = 4) -> str:
     return ", ".join(out)
 
 
+# Echter Absender (absender.py): so lange zählt eine Meldung. UDP kurz, weil Ports schnell neu vergeben werden.
+ORIGIN_MAX = {"tcp": 86400.0, "udp": 600.0}
+ORIGIN_SILENT = 45.0             # länger nichts gehört: nichts mehr zuordnen – lieber leer als falsch
+ORIGIN_WAIT = 1.5                # so lange warten Zeilen im Puffer auf die Meldung (kommt zeitgleich mit der Anfrage)
+
+
 class _Batch(list):
     """Puffer aus take(): Zeilen fürs Protokoll + Upstream-Zählung (.up)."""
     up: dict | None = None
@@ -213,6 +223,8 @@ class QueryLog:
             self._migrate_stats()
         if self.db.execute("PRAGMA user_version").fetchone()[0] < 3:   # stat_name.out nachtragen
             self._migrate_out()
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 4:   # Spalte queries.origin
+            self._migrate_origin()
 
         # Schreiben über eine eigene Verbindung – der Dienst schreibt im Hintergrund-Thread (WAL:
         # Lesen läuft parallel weiter). Gemessen (OPNsense/ZFS): ein Commit im DNS-Thread hielt
@@ -223,6 +235,10 @@ class QueryLog:
         # die 30-Tage-Auswertung dauert 3,6 s, im DNS-Thread stünde DNS so lange still.
         self._local = threading.local()
         self._readers: list[sqlite3.Connection] = []
+        # gemerkte Trefferzahlen fürs Query-Log: Bedingung -> (höchste id, Zahl); nur neue Zeilen kommen dazu
+        self._counts: dict[tuple, tuple[int, int]] = {}
+        self._gen = 0                                      # steigt bei jedem Löschen -> gemerkte Zahlen ungültig
+        self._count_lock = threading.Lock()
         self._buf: list[tuple] = []
         self._up: dict[tuple[int, str], list] = {}         # (Stunde, IP) -> [n, Ausfälle, ms-Summe, ms-min]
         self._st: tuple[dict, dict, dict] = ({}, {}, {})   # Statistik-Summen bis zum nächsten Schreiben
@@ -231,6 +247,8 @@ class QueryLog:
         self.anon = False
         self.log_hours = self.stats_hours = days * 24
         self.log_ignore = self.stats_ignore = IgnoreList()
+        self.origin_on = False                             # echter Absender: an (kv absender)
+        self._reporters: dict[str, float] = {}             # Adressen, für die jemand meldet -> letzte Meldung
 
     def _migrate_stats(self) -> None:
         """Einmal: Statistik-Tabellen aus dem vorhandenen Protokoll füllen (gesperrt – nur ein Prozess macht es)."""
@@ -263,6 +281,50 @@ class QueryLog:
         self.db.execute("PRAGMA user_version = 3")
         self.db.commit()
 
+    def _migrate_origin(self) -> None:
+        """Einmal: Spalte queries.origin anlegen (nur ein Eintrag im Schema, auch bei Millionen Zeilen sofort fertig)."""
+        self.db.execute("BEGIN IMMEDIATE")
+        if "origin" not in [r[1] for r in self.db.execute("PRAGMA table_info(queries)")]:
+            self.db.execute("ALTER TABLE queries ADD COLUMN origin TEXT")
+        self.db.execute("PRAGMA user_version = 4")
+        self.db.commit()
+
+    # ------------------------------------------------------------- Echter Absender (absender.py)
+    def set_origins(self, ip: str, entries, reset: bool = False) -> None:
+        """Meldung von `ip`: entries = [(tcp|udp, Port dort, „echte IP:Port“, Zeit)]; reset = alles Bisherige vergessen."""
+        with self._wlock:
+            if reset:
+                self.wdb.execute("DELETE FROM origin WHERE k LIKE ? OR k LIKE ?", (f"tcp {ip} %", f"udp {ip} %"))
+            now = self.clock()
+            self.wdb.executemany("INSERT INTO origin VALUES (?,?,?,?) ON CONFLICT(k) DO UPDATE SET "
+                                 "ts = CASE WHEN real = excluded.real THEN min(ts, excluded.ts) ELSE excluded.ts END, "
+                                 "real = excluded.real, seen = excluded.seen",
+                                 [(f"{proto} {ip} {port}", real, ts, now) for proto, port, real, ts in entries]
+                                 + [(f"beat {ip}", "", now, now)])
+            self.wdb.commit()
+        self._reporters = {**self._reporters, ip: now}
+
+    def clear_origins(self) -> None:
+        with self._wlock:
+            self.wdb.execute("DELETE FROM origin")
+            self.wdb.commit()
+        self._reporters = {}
+
+    def _origins(self, buf) -> list[str | None]:
+        """Echter Absender je Zeile – None, wenn es keine frische, eindeutige Meldung gibt. Im Schreib-Thread (_wlock)."""
+        beats = {k[5:]: ts for k, ts in self.wdb.execute("SELECT k, seen FROM origin WHERE k >= 'beat ' AND k < 'beat!'")}
+        self._reporters = beats
+        out = []
+        for row in buf:
+            ts, via = row[0], row[9]
+            real = None
+            if via is not None and ts <= beats.get(via[1], -1e18) + ORIGIN_SILENT:
+                hit = self.wdb.execute("SELECT real, ts, seen FROM origin WHERE k = ?", (f"{via[0]} {via[1]} {via[2]}",)).fetchone()
+                if hit is not None and hit[1] - 2 <= ts <= hit[2] + ORIGIN_MAX[via[0]]:
+                    real = anonymize(hit[0].rpartition(":")[0].strip("[]")) if self.anon else hit[0]
+            out.append(real)
+        return out
+
     def configure(self, d: dict) -> None:
         """Einstellungen aus der Oberfläche (kv logging) – wirkt ab der nächsten Anfrage."""
         self.log_on, self.stats_on = bool(d.get("log_enabled", True)), bool(d.get("stats_enabled", True))
@@ -273,7 +335,8 @@ class QueryLog:
 
     # ------------------------------------------------------------- Schreiben
     def add(self, client: str, name, qtype: int, status: str, rcode: int, answer, ms: float,
-            reason: str = "") -> None:
+            reason: str = "", via: tuple | None = None) -> None:
+        """via = (tcp|udp, IP, Port), woher das Paket kam – daraus wird beim Schreiben der echte Absender."""
         n = (name.to_text() if isinstance(name, dns.name.Name) else str(name)).lower().rstrip(".") or "."
         log = self.log_on and not (self.log_ignore and self.log_ignore.match(n))
         stat = self.stats_on and not (self.stats_ignore and self.stats_ignore.match(n))
@@ -283,7 +346,8 @@ class QueryLog:
             client = anonymize(client)
         ts, code, text = self.clock(), _CODE.get(status, _CODE["error"]), _answer_text(answer)
         if log:
-            self._buf.append((ts, client, n, int(qtype), code, int(rcode), text, round(ms, 2), reason or None))
+            self._buf.append((ts, client, n, int(qtype), code, int(rcode), text, round(ms, 2), reason or None,
+                              via if self.origin_on else None))
         if stat:
             blk = status in BLOCKED
             slot, hour = int(ts // 600), int(ts // 3600)
@@ -316,9 +380,17 @@ class QueryLog:
             a[2] += ms
             a[3] = ms if a[3] is None or ms < a[3] else a[3]
 
-    def take(self) -> list[tuple]:
-        """Puffer übernehmen (im DNS-Thread, wo auch add() läuft)."""
-        buf, self._buf = _Batch(self._buf), []
+    def take(self, everything: bool = False) -> list[tuple]:
+        """Puffer übernehmen (im DNS-Thread, wo auch add() läuft). Ganz frische Zeilen, auf deren echten Absender noch
+        gewartet wird, bleiben bis zum nächsten Mal liegen (samt allem danach – die Reihenfolge bleibt)."""
+        keep: list[tuple] = []
+        if self.origin_on and self._reporters and not everything:
+            young = self.clock() - ORIGIN_WAIT
+            i = next((i for i, r in enumerate(self._buf) if r[0] > young and r[9] is not None and r[9][1] in self._reporters), None)
+            if i is not None:
+                keep = self._buf[i:]
+                del self._buf[i:]
+        buf, self._buf = _Batch(self._buf), keep
         buf.up, self._up = self._up, {}
         buf.st, self._st = self._st, ({}, {}, {})
         return buf
@@ -348,8 +420,10 @@ class QueryLog:
                 self.wdb.commit()
         if buf:
             with self._wlock:
+                real = self._origins(buf) if any(r[9] is not None for r in buf) else [None] * len(buf)
                 self.wdb.executemany("INSERT INTO queries (ts, client, name, type, status, rcode, answer, ms, "
-                                     "reason) VALUES (?,?,?,?,?,?,?,?,?)", buf)
+                                     "reason, origin) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                     [(*r[:9], o) for r, o in zip(buf, real)])
                 last: dict[str, float] = {}
                 for row in buf:
                     if row[0] > last.get(row[1], -1.0):
@@ -369,12 +443,15 @@ class QueryLog:
             cutoff = now - self.log_hours * 3600
             cur = self.wdb.execute("DELETE FROM queries WHERE ts < ?", (cutoff,))
             self.wdb.execute("DELETE FROM clients WHERE last < ?", (cutoff,))
+            self.wdb.execute("DELETE FROM origin WHERE seen < ?", (now - ORIGIN_MAX["tcp"],))
             sc = now - self.stats_hours * 3600
             self.wdb.execute("DELETE FROM upstream WHERE hour < ?", (int(sc // 3600),))
             self.wdb.execute("DELETE FROM stat_slot WHERE slot < ?", (int(sc // 600),))
             self.wdb.execute("DELETE FROM stat_name WHERE hour < ?", (int(sc // 3600),))
             self.wdb.execute("DELETE FROM stat_client WHERE slot < ?", (int(sc // 600),))
             self.wdb.commit()
+            if cur.rowcount:
+                self._forget_counts()
         return cur.rowcount
 
     def clear(self, what: str) -> None:
@@ -384,6 +461,7 @@ class QueryLog:
             for t in tables:
                 self.wdb.execute(f"DELETE FROM {t}")
             self.wdb.commit()
+            self._forget_counts()
 
     def _r(self) -> sqlite3.Connection:
         """Lese-Verbindung des aktuellen Threads (WAL: viele Leser neben dem Schreiber)."""
@@ -398,11 +476,44 @@ class QueryLog:
                 self._readers.append(c)
         return c
 
+    # Zählen: 3,6 Mio. Zeilen dauerten auf der OPNsense 340 ms, je Abruf des Query-Logs zweimal (16.12.2026). Zeilen ändern
+    # sich nie und die id steigt – darum genügt es, seit dem letzten Mal dazugekommene Zeilen zu zählen.
+    def _forget_counts(self) -> None:
+        with self._count_lock:
+            self._gen += 1
+            self._counts.clear()
+
+    def _count(self, where: list[str], args: list, upto: int | None = None) -> int:
+        """Zeilen, die alle Bedingungen erfüllen (upto: nur bis zu dieser id – „Ältere laden“)."""
+        key = (tuple(where), tuple(args))
+        with self._count_lock:
+            gen, (last, n) = self._gen, self._counts.get(key, (0, 0))
+        cond = where + (["id > ?"] if last else [])
+        w = " WHERE " + " AND ".join(cond) if cond else ""
+        # eine Anweisung = ein Stand: Zahl und höchste id passen auch zusammen, wenn gerade geschrieben wird
+        new, top = self._r().execute(f"SELECT count(*), (SELECT max(id) FROM queries) FROM queries{w}",
+                                     args + ([last] if last else [])).fetchone()
+        n, top = n + new, top or 0
+        with self._count_lock:
+            if gen == self._gen:
+                self._counts.pop(key, None)                # zuletzt benutzt ans Ende
+                self._counts[key] = (top, n)
+                while len(self._counts) > 32:
+                    self._counts.pop(next(iter(self._counts)))
+        if upto is not None and upto < top:
+            w = " WHERE " + " AND ".join(where + ["id > ?", "id <= ?"])
+            n -= self._r().execute(f"SELECT count(*) FROM queries{w}", args + [upto, top]).fetchone()[0]
+        return n
+
+    def warm(self) -> None:
+        """Gesamtzahl vorab zählen (Arbeits-Thread, nach dem Aufräumen) – sonst wartet der nächste Aufruf der Seite darauf."""
+        self._count([], [])
+
     def earliest(self) -> float | None:
         return self._r().execute("SELECT min(ts) FROM queries").fetchone()[0]
 
     def close(self) -> None:
-        self.flush()
+        self.write(self.take(everything=True))
         for c in self._readers:
             c.close()
         if self.wdb is not self.db:
@@ -410,13 +521,13 @@ class QueryLog:
         self.db.close()
 
     # ------------------------------------------------------------- Lesen
-    _COLS = f"id, ts, client, name, type, status, rcode, answer, ms, reason, {REPLY_SQL}"
+    _COLS = f"id, ts, client, name, type, status, rcode, answer, ms, reason, {REPLY_SQL}, origin"
 
     @staticmethod
     def _row(r) -> dict:
         return {"id": r[0], "ts": r[1], "client": r[2], "name": r[3], "type": dns.rdatatype.to_text(r[4]),
                 "status": STATUS[r[5]], "rcode": dns.rcode.to_text(r[6]), "answer": r[7] or "",
-                "ms": r[8], "reason": r[9] or "", "reply": r[10]}
+                "ms": r[8], "reason": r[9] or "", "reply": r[10], "origin": r[11]}
 
     def search(self, limit: int = 100, offset: int = 0, cursor: int | None = None,
                since: float | None = None, until: float | None = None, domain: str | None = None,
@@ -433,6 +544,9 @@ class QueryLog:
             if text_clients:
                 cond += f" OR client IN ({','.join('?' * len(text_clients))})"
                 args += list(text_clients)
+            if text.strip("0123456789.:") == "":       # Teil einer IP: auch der echte Absender
+                cond += " OR origin LIKE ?"
+                args.append(f"{text}%")
             where.append(f"({cond})")
         for col, val in (("name", domain), ("client", client)):
             if val:
@@ -450,13 +564,18 @@ class QueryLog:
         if reply:
             where.append(f"({REPLY_SQL}) = ?")
             args.append(reply.upper())
-        for cond, val in (("ts >= ?", since), ("ts < ?", until), ("id <= ?", cursor)):
+        for cond, val in (("ts >= ?", since), ("ts < ?", until)):
             if val is not None:
                 where.append(cond)
                 args.append(val)
+        filtered = self._count(where, args, cursor) if where or cursor is not None else None
+        total = self._count([], [])                        # danach: „gefiltert“ ist nie größer als „gesamt“
+        if filtered is None:
+            filtered = total
+        if cursor is not None:
+            where.append("id <= ?")
+            args.append(cursor)
         w = " WHERE " + " AND ".join(where) if where else ""
-        filtered = self._r().execute(f"SELECT count(*) FROM queries{w}", args).fetchone()[0]
-        total = self._r().execute("SELECT count(*) FROM queries").fetchone()[0]
         rows = self._r().execute(f"SELECT {self._COLS} FROM queries{w} ORDER BY id DESC LIMIT ? OFFSET ?",
                                args + [limit, offset]).fetchall()
         return [self._row(r) for r in rows], filtered, total

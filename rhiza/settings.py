@@ -562,6 +562,14 @@ class Settings:
     def set_cert_smb(self, d: dict) -> None:
         self._put("cert_smb", d)
 
+    def webgui_cert(self) -> dict:
+        """Zertifikat auch für die OPNsense-Oberfläche (webguicert.py): applied = Rhizas Eintrag ist dort eingestellt,
+        previous = Kennung des früheren Zertifikats, failed = Fingerabdruck eines, mit dem sie nicht lief."""
+        return dict({"enabled": False, "applied": False, "previous": "", "failed": None}, **self._get("webgui_cert", {}))
+
+    def set_webgui_cert(self, d: dict) -> None:
+        self._put("webgui_cert", d)
+
     # ------------------------------------------------------------- Domain bei netcup (netcup.py)
     NETCUP_DEFAULTS = {"customer": "", "apikey": "", "apipassword": "", "domains": []}
 
@@ -699,6 +707,20 @@ class Settings:
         self._put("cache", d)
 
     # ------------------------------------------------------------- Cache bei mehreren DNS-Prozessen
+    def absender(self) -> dict:
+        """{"enabled", "key_hash", "created"} – echter Absender hinter einer Weiterleitung (absender.py), nur der Hash."""
+        return dict({"enabled": False, "key_hash": "", "created": 0}, **self._get("absender", {}))
+
+    def set_absender(self, d: dict) -> None:
+        self._put("absender", d)
+
+    def rootzone(self) -> dict:
+        """{"enabled", "hours"} – Root-Liste lokal halten (rootzone.py), Standard aus."""
+        return dict({"enabled": False, "hours": 24}, **self._get("rootzone", {}))
+
+    def set_rootzone(self, d: dict) -> None:
+        self._put("rootzone", d)
+
     def shared_cache(self) -> bool:
         """True = ein gemeinsamer Cache (Hauptprozess, Standard), False = je Prozess ein eigener (wie bis 05.11.2026)."""
         return bool(self._get("shared_cache", True))

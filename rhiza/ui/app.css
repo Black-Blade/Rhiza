@@ -171,7 +171,7 @@ details.table-view th:first-child, details.table-view td:first-child { text-alig
 .live[aria-pressed="false"] { color: var(--muted); }
 .ql-wrap { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .ql-table { flex: 999 1 620px; min-width: 0; padding: 0; overflow-x: auto; }
-table.ql { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
+table.ql { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 840px; }
 table.ql th { text-align: left; color: var(--muted); font-size: 12px; font-weight: 500; padding: 14px 8px;
               border-bottom: 1px solid var(--line); }
 table.ql th:first-child, table.ql td:first-child { padding-left: 16px; }
@@ -180,15 +180,19 @@ table.ql td { padding: 0 8px; height: 52px; border-bottom: 1px solid #20252E; }
 table.ql tr.sel { background: #1C2430; }
 table.ql tr:hover { background: #1A202A; }
 .t-time { color: var(--faint); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
-.t-client { white-space: nowrap; display: flex; flex-direction: column; justify-content: center; height: 52px; }
+.t-client { white-space: nowrap; display: flex; flex-direction: column; justify-content: center; min-height: 52px; padding-block: 6px; box-sizing: border-box; }
 .t-client small { font-size: 11px; color: var(--faint); font-family: var(--mono); }
 .t-domain { max-width: 300px; }
 .t-domain button { display: block; width: 100%; min-height: 44px; text-align: left; background: transparent; border: 0;
                    padding: 0; color: var(--text); font-family: var(--mono); font-size: 13px; overflow: hidden;
                    text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .t-type { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.t-left { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t-left small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.t-left .faint { color: var(--faint); }
 .t-ms { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .t-by { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-client .t-by { white-space: normal; overflow: visible; max-width: 230px; overflow-wrap: anywhere; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 12px; font-size: 12px;
          font-weight: 500; white-space: nowrap; }
 .b-blocked, .b-service { background: #3A2615; color: #F7B57A; }
@@ -522,6 +526,22 @@ textarea.up-text { min-height: 0; font-family: var(--mono); font-size: 13px; }
 .up-grid { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; }
 .up-grid label, .up-timeout { flex: 1 1 260px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .up-timeout { margin-top: 14px; max-width: 260px; }
+.root-t td { white-space: nowrap; }
+.root-bar { display: inline-block; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--teal); vertical-align: middle; }
+.form-row .root-on { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.form-row .root-on .switch { flex: none; }
+.root-st { margin-top: 10px; }
+.send-url { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin-top: 10px; }
+.send-url code { overflow-wrap: anywhere; }
+.send-url.off code { color: var(--faint); text-decoration: line-through; }
+.key-row input { flex: 1; min-width: 0; max-width: 560px; }
+.root-m { margin-top: 22px; }
+.root-m h3 { font-size: 14px; margin: 0; }
+.form-row .root-on + select { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: 13px; }
+.root-on ~ .btn { min-height: 40px; }
+.root-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 14px 0 0; font-size: 13px; }
+.root-dl dt { color: var(--muted); }
+.root-dl dd { margin: 0; font-variant-numeric: tabular-nums; }
 .up-timeout input { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; }
 .up-check { margin-top: 10px; } .up-check p { margin: 4px 0 0; }
 .up-answer { margin: 6px 0 0; padding: 8px 10px; background: var(--card-2); border-radius: 8px; font-size: 12px; white-space: pre-wrap; }

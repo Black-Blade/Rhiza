@@ -58,6 +58,12 @@ class _DoqProtocol(QuicConnectionProtocol):
         self.buf: dict[int, bytearray] = {}
         self.who: Who | None = None
 
+    def _port(self) -> int:
+        try:
+            return self._quic._network_paths[0].addr[1]
+        except (AttributeError, IndexError):
+            return 0
+
     def _peer(self) -> str:
         try:
             return self._quic._network_paths[0].addr[0]
@@ -94,7 +100,7 @@ class _DoqProtocol(QuicConnectionProtocol):
             sni = getattr(self._quic.tls, "rhiza_sni", None)
             self.who = who_for(sni, t, srv.groups.groups, srv.allowed(peer), proto="DoQ", peer=peer) or Who(proto="DoQ")
         self.owner.served += 1
-        resp = await srv.handle(data[2:], peer, udp=False, who=self.who)
+        resp = await srv.handle(data[2:], peer, udp=False, who=self.who, via=("udp", peer, self._port()))
         if resp is None:
             self._quic.reset_stream(sid, 0x2)
         else:

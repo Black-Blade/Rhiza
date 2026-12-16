@@ -58,6 +58,8 @@ if [ "$MODE" = auto ]; then
 	fi
 fi
 say "Rhiza: Installation für $MODE (aus $SRC)"
+echo "    Privates Projekt, Nutzung auf eigene Gefahr, ohne Gewährleistung und Haftung (LICENSE). Fällt Rhiza aus,"
+echo "    geht im ganzen Netz kein Internet mehr: vorher den Weg zurück zum alten DNS-Server kennen."
 
 # --------------------------------------------------------------------------- Port 53 auf Linux
 # Wer belegt UDP-Port $1? Ausgabe: leer | resolved | andere Programme

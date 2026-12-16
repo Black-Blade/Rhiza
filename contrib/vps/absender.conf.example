@@ -1,0 +1,10 @@
+# Kopieren nach absender.conf, dann: chown root:root absender.conf && chmod 600 absender.conf
+
+# Rhizas Oberfläche, wie der Server sie durch den Tunnel erreicht (IP, kein Name)
+rhiza = http://192.0.2.1:8053
+
+# Aus Rhiza: Empfang → Echter Absender → Schlüssel erzeugen
+schluessel =
+
+# Ports, auf denen Rhiza DNS annimmt (einfach, DoT/DoQ, DoH)
+ports = 53, 853, 8443

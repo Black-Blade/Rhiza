@@ -930,7 +930,8 @@ function buildQueries() {
   u.more = el("div", { class: "more" });
   u.detail = el("aside", { class: "card detail", "aria-label": "Details zur Anfrage" });
   const table = el("table", { class: "ql" },
-    el("thead", {}, el("tr", {}, ["Zeit", "Client", "Domain", "Typ", "Status", "Dauer"].map((t) => el("th", { scope: "col", text: t })))),
+    el("thead", {}, el("tr", {}, ["Zeit", "Client", "Domain", "Typ", "Status", "Cache noch", "Dauer"].map((t) => el("th", { scope: "col", text: t,
+      title: t === "Cache noch" ? "So lange kommt die Antwort jetzt noch aus dem Cache, darunter die volle Haltezeit (TTL)" : null })))),
     u.tbody);
   u.root = el("div", { class: "page" },
     el("header", { class: "page-head" },
@@ -1070,6 +1071,13 @@ function ruleBox(r) {
   return box;
 }
 
+/* Echter Absender hinter einer Weiterleitung (16.12.2026): gemeldet vom Dienst auf dem Server (contrib/vps). */
+function originText(r, full) {
+  const o = r.rhiza.origin;
+  const place = o.ip === r.client.ip ? "der Server selbst" : [o.city, full ? o.country : o.cc].filter(Boolean).join(", ");
+  return [full && o.port ? `${o.ip}:${o.port}` : o.ip, place].filter(Boolean).join(" · ");
+}
+
 function qlRow(r) {
   const isSel = !!(ql.sel && ql.sel.id === r.id);
   return el("tr", { class: isSel ? "sel" : null, "data-id": r.id },
@@ -1078,7 +1086,8 @@ function qlRow(r) {
       if (location.hash !== e.currentTarget.getAttribute("href")) return;      // gleicher Link: Suche selbst zurücksetzen
       e.preventDefault(); ql.search = r.client.ip; ql.ui.search.value = r.client.ip; refreshQueries(false).catch(fail);
     } },
-      el("span", { text: r.client.name ? r.client.name.split(".")[0] : r.client.ip }), el("small", { text: r.client.ip }))),
+      el("span", { text: r.client.name ? r.client.name.split(".")[0] : r.client.ip }), el("small", { text: r.client.ip }),
+      r.rhiza.origin ? el("small", { class: "t-by", text: r.rhiza.origin.ip === r.client.ip ? "der Server selbst" : "aus " + originText(r), title: "Echter Absender: " + originText(r, true) }) : null)),
     el("td", { class: "t-domain" }, el("button", { type: "button", "aria-pressed": String(isSel),
       text: r.domain, title: r.domain, onclick: () => selectRow(r) })),
     el("td", { class: "t-type", text: r.type }),
@@ -1086,8 +1095,40 @@ function qlRow(r) {
       const b = blockedBy(r);
       return b ? el("small", { class: "t-by", text: b.name || byText(b), title: [byText(b), b.rule].filter(Boolean).join(" · ") }) : null;
     })()),
+    leftCell(r),
     el("td", { class: "t-ms", text: ms(r.reply.time) }));
 }
+
+/* Spalte „Cache noch“ (16.12.2026): Restzeit aus dem Cache von jetzt (nicht vom Zeitpunkt der Anfrage), zählt im Browser weiter.
+   cache: {left, ttl} | null = nicht mehr drin | false = kommt nicht aus dem Cache (gesperrt, eigener Eintrag …) */
+const span = (s) => {
+  s = Math.max(0, Math.round(s));
+  if (s < 120) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 172800) { const m = Math.floor(s % 3600 / 60); return `${Math.floor(s / 3600)} h` + (m ? ` ${m} min` : ""); }
+  return `${Math.floor(s / 86400)} d`;
+};
+function leftCell(r) {
+  const c = r.rhiza.cache, td = el("td", { class: "t-left" });
+  if (!c) {
+    td.append(el("span", { class: "faint", text: c === null ? "abgelaufen" : "–",
+      title: c === null ? "Nicht mehr im Cache – die nächste Anfrage holt die Antwort neu" : null }));
+    return td;
+  }
+  if (!r.until) r.until = Date.now() / 1000 + c.left;         // beim Laden festhalten, dann läuft die Zeit auch bei „Angehalten“
+  td.until = r.until;
+  td.append(el("span", { text: span(c.left) }), el("small", { text: `von ${span(c.ttl)}` }));
+  return td;
+}
+setInterval(() => {
+  if (!ql.ui || !ql.ui.tbody.isConnected) return;
+  const now = Date.now() / 1000;
+  for (const td of ql.ui.tbody.querySelectorAll(".t-left")) {
+    if (!td.until) continue;
+    const left = td.until - now, t = left > 0 ? span(left) : "abgelaufen";
+    if (td.firstChild.textContent !== t) td.firstChild.textContent = t;
+  }
+}, 1000);
 
 function detailContent(r) {
   if (!r) return [el("p", { class: "muted", text: "Keine Anfrage ausgewählt." })];
@@ -1107,6 +1148,8 @@ function detailContent(r) {
     el("dl", {},
       ...by,
       el("dt", { text: "Client" }), el("dd", { text: r.client.name ? `${r.client.name} · ${r.client.ip}` : r.client.ip }),
+      ...(r.rhiza.origin ? [el("dt", { text: "Echter Absender", title: "Ort laut GeoIP – im Mobilfunk meist nur der Standort des Anbieters" }),
+        el("dd", { class: "mono", text: originText(r, true) })] : []),
       el("dt", { text: "Antwort" }), el("dd", { class: "mono", text: r.rhiza.answer || (r.reply.type === "NODATA" ? "(leer)" : r.reply.type) }),
       el("dt", { text: "Zeit" }), el("dd", { text: `${new Date(r.time * 1000).toLocaleString(LOC)} · ${ms(r.reply.time)}` })),
     el("div", {}, el("h3", { text: "Warum?" }), el("ol", { class: "why" }, why.map((w) => el("li", { text: w })))),
@@ -3057,7 +3100,7 @@ async function pageUpdate() {
   if (location.hash.split("?")[0] !== "#/update") return;
   setMain(el("header", { class: "page-head" }, el("div", {}, el("h1", { text: "Update" }),
     el("p", { text: "Neuen Stand aus dem Repo holen (Kanal stabil oder beta), zurück auf einen früheren, oder ein Archiv hochladen" }))),
-    card);
+    card, el("section", { class: "card" }, el("h2", { text: "Gut zu wissen" }), el("p", { class: "note", text: "Rhiza ist ein privates Projekt: Nutzung auf eigene Gefahr, ohne Gewährleistung und, soweit das Gesetz es zulässt, ohne Haftung. Bei einem Fehler kann im ganzen Haus das Internet ausfallen, und behoben wird er, wenn Zeit dafür ist. Darum den Weg zurück zum alten DNS-Server kennen." })));
 }
 
 async function pageSettings() {
@@ -3576,10 +3619,12 @@ async function pageResolve() {
   const lineCard = el("section", { class: "card" }, el("h2", { text: "Leitung" }),
     el("p", {}, "Selbsttest ab Root: ", el("strong", { text: d.selftest || "noch nicht gelaufen" })),
     el("p", { class: "note" }, "Cache ansehen: ", el("a", { href: "#/cache", text: "Cache" })));
+  const { card: rootCard, start: startRoot } = rootServersCard();
   const paint = () => {
     const f = fwd();
     upCard.hidden = !f;
-    lineCard.hidden = f;
+    lineCard.hidden = rootCard.hidden = f;
+    if (!f) startRoot();
     statCard.hidden = !f && !rules.value.trim();
     ruleNote.textContent = f
       ? "Ausnahmen je Domain: diese Namen an andere Server (z. B. die Fritzbox) – der Rest an die Upstreams oben."
@@ -3617,8 +3662,172 @@ async function pageResolve() {
       check, el("div", { class: "form-row" }, testName, testBtn, askBtn, apply, msg),
       el("p", { class: "note", text: "„Server testen“ fragt die Server direkt (nicht im Cache). „Über Rhiza abfragen“ geht wie ein Gerät durch alle Schritte und zeigt, welcher geantwortet hat – das Ergebnis landet im Cache." }),
       testOut, askOut),
-    statCard, lineCard);
+    statCard, rootCard, lineCard);
   paint();
+}
+
+/* Root-Server: wie schnell sie gerade antworten + „Root-Liste lokal halten“ (RFC 8806, rootzone.py) – nur bei „ab Root“ */
+function rootServersCard() {
+  const out = el("div", { "aria-live": "polite" }), box = el("div"), msg = el("span", { class: "client-sub", "aria-live": "polite" });
+  const again = el("button", { type: "button", class: "btn", text: "Neu messen", onclick: () => measure() });
+  const measure = async () => {
+    again.disabled = true;
+    out.replaceChildren(el("p", { class: "client-sub", text: "messe …" }));
+    try {
+      const r = await api("/rhiza/rootzone/measure", { method: "POST", body: "{}" });
+      const rows = [...r.servers].sort((a, b) => (a.ms ?? 1e9) - (b.ms ?? 1e9)), max = Math.max(1, ...rows.map((x) => x.ms || 0));
+      out.replaceChildren(el("div", { class: "table-wrap" }, el("table", { class: "lists root-t" },
+        el("thead", {}, el("tr", {}, ["Root-Server", "Adresse", "Antwortzeit", "Stand der Liste"].map((t) => el("th", { scope: "col", text: t })))),
+        el("tbody", {}, rows.map((x) => {
+          const bar = el("span", { class: "root-bar" });
+          bar.style.width = `${x.ms ? Math.max(2, Math.round(x.ms / max * 120)) : 0}px`;
+          return el("tr", {}, el("td", { class: "mono", text: x.name }), el("td", { class: "mono client-sub", text: x.ip }),
+            x.error ? el("td", { class: "time-err", text: x.error }) : el("td", {}, bar, el("span", { text: `${nf.format(x.ms)} ms` })),
+            el("td", { class: "mono client-sub", text: x.serial ?? "–" }));
+        })))));
+    } catch (x) { if (x.message !== "auth") out.replaceChildren(el("p", { class: "time-err", text: String(x.message || x) })); }
+    again.disabled = false;
+  };
+  const EVERY = [[6, "alle 6 Stunden"], [12, "alle 12 Stunden"], [24, "jeden Tag"], [48, "alle 2 Tage"], [72, "alle 3 Tage"], [144, "alle 6 Tage"]];
+  let tmr = null;
+  const put = async (body) => {
+    msg.textContent = "";
+    try { paint(await api("/rhiza/rootzone", { method: "PUT", body: JSON.stringify(body) })); }
+    catch (x) { if (x.message !== "auth") msg.textContent = "Fehler: " + (x.message || x); }
+  };
+  const load = async () => { try { paint(await api("/rhiza/rootzone")); } catch (x) { if (x.message !== "auth") msg.textContent = "Fehler: " + (x.message || x); } };
+  const paint = (s) => {
+    clearTimeout(tmr);
+    if (s.busy) tmr = setTimeout(() => { if (box.isConnected) load(); }, 1500);
+    const off = !s.editable || !s.available, c = s.copy;
+    const on = el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(s.enabled), "aria-label": "Root-Liste lokal halten",
+      disabled: off, onclick: () => { on.disabled = true; put({ enabled: !s.enabled }).then(() => { on.disabled = false; }); } });
+    const every = el("select", { "aria-label": "Neu holen", disabled: off, onchange: () => put({ hours: Number(every.value) }) },
+      (EVERY.some(([h]) => h === s.hours) ? EVERY : [...EVERY, [s.hours, `alle ${s.hours} Stunden`]]).map(([h, t]) => el("option", { value: String(h), text: t })));
+    every.value = String(s.hours);
+    const state = s.busy ? ["chip-warn", "Liste wird geholt und geprüft …"]
+      : !s.enabled ? ["", "aus – Rhiza fragt die Root-Server"]
+      : s.active ? ["chip-ok", "Kopie aktiv – Rhiza schlägt die Endungen selbst nach"]
+      : ["chip-bad", "keine gültige Kopie – Rhiza fragt die Root-Server"];
+    box.replaceChildren(...[
+      el("div", { class: "form-row" }, el("div", { class: "root-on" }, on, el("b", { text: "Root-Liste lokal halten" })), every,
+        el("button", { type: "button", class: "btn", text: "Jetzt holen", disabled: off || !s.enabled || s.busy,
+          onclick: async () => { try { paint(await api("/rhiza/rootzone/fetch", { method: "POST", body: "{}" })); } catch (x) { if (x.message !== "auth") msg.textContent = "Fehler: " + (x.message || x); } } }), msg),
+      el("div", { class: "chip root-st " + state[0], text: state[1] }),
+      s.enabled && c ? el("dl", { class: "root-dl" },
+        el("dt", { text: "Stand der Liste" }), el("dd", { text: `${c.serial} · ${nf.format(c.tlds)} Endungen` }),
+        el("dt", { text: "Geholt" }), el("dd", { text: `${dmyhm(c.fetched)} · ${c.source}` }),
+        el("dt", { text: "Gilt höchstens bis" }), el("dd", { text: dmyhm(c.until) }),
+        el("dt", { text: "Fragen an Root gespart" }), el("dd", { text: `${nf.format(s.saved)} seit dem Start` })) : null,
+      s.enabled && s.error ? el("p", { class: "time-err", text: "Letzter Versuch: " + s.error }) : null].filter(Boolean));
+  };
+  const card = el("section", { class: "card" }, el("div", { class: "chart-head" }, el("h2", { text: "Root-Server" })),
+    box,
+    el("p", { class: "note", text: "Rhiza holt die Liste aller Endungen (.de, .com …) und schlägt selbst nach, statt Root zu fragen. Das läuft auch weiter, wenn Root nicht erreichbar ist, und Tippfehler bei der Endung bleiben im Haus. Jede Kopie wird mit Signatur und Prüfsumme geprüft. Klappt das Holen nicht, gilt die alte Kopie noch bis zum Ablauf, danach fragt Rhiza wieder Root." }),
+    el("div", { class: "chart-head root-m" }, el("h3", { text: "Antwortzeit der Root-Server" }), again),
+    el("p", { class: "note", text: "Wie schnell die 13 Root-Server gerade antworten – beim Öffnen der Seite je einmal gefragt." }), out);
+  let started = false;
+  return { card, start: () => { if (!started) { started = true; load(); measure(); } } };
+}
+
+/* Echter Absender (16.12.2026): Schlüssel und Stand des Dienstes, der auf dem weiterleitenden Server mitliest. */
+async function senderCard() {
+  let s;
+  try { s = await api("/rhiza/absender"); } catch (x) { if (x.message === "auth") throw x; return null; }
+  // in OPNsense eingebettet: die Adresse von Rhizas eigener Oberfläche zeigen, nicht die der OPNsense
+  const listen = EMBED ? ((await api("/rhiza/config").catch(() => null)) || { values: {} }).values.api_listen || [] : [];
+  const url = (EMBED ? "http" + "://" + (listen.find((x) => !x.startsWith("127.")) || "<Adresse der Oberfläche>") : location.origin) + "/api/rhiza/absender";
+  const box = el("div"), msg = el("span", { class: "client-sub", "aria-live": "polite" });
+  let tmr = null;
+  const put = async (body) => {
+    msg.textContent = "";
+    try { paint(await api("/rhiza/absender", { method: "PUT", body: JSON.stringify(body) })); }
+    catch (x) { if (x.message !== "auth") msg.textContent = "Fehler: " + (x.message || x); }
+  };
+  const keyBox = el("div", { hidden: true });
+  const state = (d) => {
+    if (!d.available) return [["chip-warn", "Geht nur mit Abfrageprotokoll und gespeicherten Einstellungen"]];
+    if (!d.enabled) return [["", "aus – die Adresse für Meldungen gibt es nicht"]];
+    if (!d.has_key) return [["chip-warn", "Noch kein Schlüssel – erst erzeugen"]];
+    const l = d.senders.map((x) => x.ok ? ["chip-ok", `${x.ip}: verbunden · ${nf.format(x.n)} Verbindungen gemeldet`]
+      : ["chip-bad", `${x.ip}: keine Meldung seit ${dmyhm(x.last)}`]);
+    if (d.denied) l.push(["chip-bad", `${d.denied.ip}: Meldung mit falschem Schlüssel abgelehnt (${dmyhm(d.denied.ts)})`]);
+    return l.length ? l : [["chip-warn", "Noch keine Meldung seit dem Start"]];
+  };
+  const paint = (d) => {
+    clearTimeout(tmr);
+    if (d.enabled) tmr = setTimeout(async () => {
+      if (!box.isConnected) return;
+      try { paint(await api("/rhiza/absender")); } catch { /* nächstes Mal */ }
+    }, 5000);
+    const off = !d.editable || !d.available;
+    const on = el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(d.enabled), "aria-label": "Echten Absender annehmen",
+      disabled: off, onclick: () => { on.disabled = true; put({ enabled: !d.enabled }).then(() => { on.disabled = false; }); } });
+    box.replaceChildren(el("div", { class: "form-row" }, el("div", { class: "root-on" }, on, el("b", { text: "Echten Absender annehmen" })),
+      el("button", { type: "button", class: "btn", text: d.has_key ? "Neuer Schlüssel" : "Schlüssel erzeugen", disabled: off, onclick: () => {
+        if (!d.has_key || confirm("Neuen Schlüssel erzeugen? Der bisherige gilt dann nicht mehr – der Dienst meldet erst wieder, wenn der neue eingetragen ist.")) put({ new_key: true });
+      } }), msg),
+      el("p", { class: "send-url" + (d.enabled ? "" : " off") }, el("span", { class: "client-sub", text: "Adresse für Meldungen" }), el("code", { text: url })),
+      el("div", { class: "badges" }, state(d).map(([c, t]) => el("div", { class: "chip root-st " + c, text: t }))));
+    if (d.key) {
+      const inp = el("input", { type: "text", readonly: true, class: "mono", value: d.key, spellcheck: "false", "aria-label": "Schlüssel", "data-notr": "" });
+      inp.addEventListener("focus", () => inp.select());
+      keyBox.hidden = false;
+      keyBox.replaceChildren(el("p", { class: "note", text: "Dieser Schlüssel steht nur jetzt hier. Auf dem Server in absender.conf bei schluessel eintragen:" }), el("div", { class: "form-row key-row" }, inp));
+    }
+  };
+  paint(s);
+  return el("section", { class: "card" }, el("h2", { text: "Echter Absender" }), box, keyBox,
+    el("p", { class: "note", text: "Für Geräte, die von unterwegs über einen Server mit fester Adresse kommen: Rhiza sieht dann nur dessen Tunnel-Adresse. Ein kleiner Docker-Dienst auf dem Server (Ordner contrib/vps) meldet die echte Adresse mit Port, sie steht dann im Query-Log. Gruppen, Sperren und erlaubte Netze ändern sich dadurch nicht." }));
+}
+
+/* Dasselbe Zertifikat für die Weboberfläche der OPNsense (webguicert.py) – nur dort, sonst keine Karte. */
+async function webguiCard() {
+  let s;
+  try { s = await api("/rhiza/tls/webgui"); } catch (x) { if (x.message === "auth") throw x; return null; }
+  if (!s.available) return null;
+  const box = el("div"), msg = el("span", { class: "client-sub", "aria-live": "polite" });
+  let tmr = null, busy = false;
+  const chips = (d) => {
+    const x = d.status, l = [];
+    if (d.running) return [["chip-warn", "wird gerade umgestellt oder geprüft …"]];
+    if (d.enabled && x.ok) l.push(["chip-ok", `eingestellt · gültig bis ${new Date(x.not_after).toLocaleDateString(LOC)}`]);
+    else if (x.ok === false) l.push(["chip-bad", x.error]);
+    else if (d.enabled) l.push(["chip-warn", "noch nicht geprüft"]);
+    else l.push(["", "aus – die OPNsense benutzt ihr eigenes Zertifikat"]);
+    if (x.changed_at) l.push(["", `zuletzt umgestellt: ${dmyhm(x.changed_at)}`]);
+    return l;
+  };
+  const load = async () => {
+    if (!box.isConnected) return;
+    try { paint(await api("/rhiza/tls/webgui")); msg.textContent = ""; }
+    catch (x) {                                      // die Weboberfläche startet neu – und über diese Adresse passt das Zertifikat evtl. nicht
+      if (x.message === "auth") return;
+      msg.textContent = "Keine Antwort – die Weboberfläche startet neu. Bleibt es so, die Seite über die Adresse unten neu öffnen.";
+      tmr = setTimeout(load, 3000);
+    }
+  };
+  const paint = (d) => {
+    clearTimeout(tmr);
+    if (busy || d.running || d.enabled) tmr = setTimeout(load, d.running ? 2000 : 15000);
+    busy = false;
+    const on = el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(d.enabled), "aria-label": "Zertifikat auch für die OPNsense-Oberfläche",
+      disabled: !d.editable || d.running || (!d.enabled && !d.urls.length), onclick: async () => {
+        const q = d.enabled ? "Ausschalten? Die OPNsense bekommt ihr früheres Zertifikat zurück. Ihre Weboberfläche startet dafür kurz neu."
+          : "Das Zertifikat jetzt auch in der OPNsense einstellen? Ihre Weboberfläche startet dafür kurz neu, DNS und Internet laufen weiter. Danach öffnen über:\n" + d.urls.join("\n");
+        if (!confirm(q)) return;
+        on.disabled = busy = true; msg.textContent = "";
+        try { paint(await api("/rhiza/tls/webgui", { method: "PUT", body: JSON.stringify({ enabled: !d.enabled }) })); }
+        catch (x) { busy = on.disabled = false; if (x.message !== "auth") msg.textContent = "Fehler: " + (x.message || x); }
+      } });
+    box.replaceChildren(el("div", { class: "form-row" }, el("div", { class: "root-on" }, on, el("b", { text: "Zertifikat auch für die OPNsense-Oberfläche" })), msg),
+      el("div", { class: "badges" }, chips(d).map(([c, t]) => el("div", { class: "chip root-st " + c, text: t }))),
+      d.urls.length ? el("p", { class: "send-url" + (d.enabled ? "" : " off") }, el("span", { class: "client-sub", text: "Ohne Browser-Warnung über" }), d.urls.map((u) => el("code", { text: u })))
+        : el("p", { class: "note", text: d.hint || "Im Zertifikat steht kein Name dieser OPNsense. Den Namen unter System → Einstellungen → Verwaltung bei „Alternative Hostnamen“ eintragen." }));
+  };
+  paint(s);
+  return el("section", { class: "card" }, el("h2", { text: "OPNsense-Oberfläche" }), box,
+    el("p", { class: "note", text: "Rhiza trägt das Zertifikat von hier in den Zertifikatsspeicher der OPNsense ein, stellt ihre Weboberfläche darauf um und wiederholt das bei jeder Erneuerung. Antwortet sie danach nicht, kommt das alte Zertifikat von selbst zurück. Ausschalten stellt das frühere wieder ein." }));
 }
 
 /* ------------------------------------------------------------------ Empfang (Schritt 1)
@@ -3824,7 +4033,7 @@ async function openAppleProfile(cid, serverName, fromCid) {
 }
 
 async function pageReceive() {
-  const d = await api("/rhiza/tls");
+  const [d, sender, webgui] = await Promise.all([api("/rhiza/tls"), senderCard(), webguiCard()]);
   const ro = !d.editable;
   const cb = (on, text, sub) => { const b = el("input", { type: "checkbox", checked: on, disabled: ro });
     return [b, el("label", { class: "geo-opt" }, b, el("span", {}, text, el("br"), el("small", { text: sub })))]; };
@@ -4234,7 +4443,7 @@ async function pageReceive() {
       el("div", { class: "up-grid" },
         el("label", {}, el("span", { text: "Servername" }), server, el("small", { class: "client-sub", text: "Muss im Zertifikat stehen. Client-IDs: gerät.servername (z. B. handy.dns.deine-domain.de)." }))),
       idsBlock, skipBlock),
-    smbCard, cert.node, key.node,
+    sender, smbCard, webgui, cert.node, key.node,
     el("p", { class: "note", text: `Pfade nur aus: ${d.allowed_dirs.join(", ")} – Rhiza läuft als root und liest keine beliebigen Dateien. Eingefügte Zertifikate legt Rhiza dort selbst ab (nur root lesbar).` }),
     el("div", { class: "form-row" }, save, msg));
   for (const x of d.client_ids || []) addId(x);    // erst jetzt: checkIds braucht den Speichern-Knopf

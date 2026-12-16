@@ -346,3 +346,51 @@ def test_uebersicht_aufklappen_wer_und_wohin(tmp_path):
             st, d, _ = await c("GET", "/api/stats/top_domains?client=10.9.9.9")
             assert d["domains"] == []
     go(t())
+
+
+def test_cache_restzeit():
+    """Cache.lifetime: Restzeit und TTL; bei CNAME-Ketten das Glied, das zuerst abläuft; reines Ansehen."""
+    import dns.name
+    import dns.rrset
+
+    from rhiza.cache import RANK_ANSWER, Cache
+    now = [1000.0]
+    c = Cache(clock=lambda: now[0])
+    n = dns.name.from_text
+    rr = dns.rrset.from_text
+    c.put_rrset(rr("a.example.", 300, "IN", "A", "192.0.2.1"), RANK_ANSWER)
+    c.put_rrset(rr("www.example.", 3600, "IN", "CNAME", "a.example."), RANK_ANSWER)
+    c.put_negative(n("weg.example."), 1, nxdomain=True, soa=rr("example.", 60, "IN", "SOA", ". . 1 1 1 1 60"))
+    c.put_rrset(rr("loop.example.", 60, "IN", "CNAME", "loop.example."), RANK_ANSWER)
+    now[0] += 40
+    assert c.lifetime(n("A.Example."), 1) == (260, 300)
+    assert c.lifetime(n("www.example."), 1) == (260, 300)              # Ziel läuft vor dem CNAME ab
+    assert c.lifetime(n("www.example."), 5) == (3560, 3600)            # nach dem CNAME selbst gefragt
+    assert c.lifetime(n("www.example."), 28) is None                   # AAAA des Ziels liegt nicht im Cache
+    assert c.lifetime(n("weg.example."), 28) == (20, 60) == c.lifetime(n("x.weg.example."), 1)
+    assert c.lifetime(n("loop.example."), 1) is None and c.lifetime(n("nie.example."), 1) is None
+    assert all(e.used == 0 for _, e in c.entries())
+    now[0] += 260
+    assert c.lifetime(n("www.example."), 1) is None                    # genau abgelaufen
+
+
+def test_query_log_zeigt_cache_restzeit(tmp_path):
+    async def t():
+        async with api_setup(tmp_path) as (srv, c):
+            await _traffic(srv)
+            _, d, _ = await c("GET", "/api/queries")
+            by = {(q["domain"], q["type"]): q["rhiza"] for q in d["queries"]}
+            x = by["www.example.de", "A"]["cache"]
+            assert 0 < x["left"] <= x["ttl"]
+            assert by["nope.example.de", "A"]["cache"]["ttl"] > 0           # auch „gibt es nicht“ wird gemerkt
+            assert by["blocked.test", "A"]["cache"] is False and by["extern.example.de", "A"]["cache"] is False
+            srv.resolver.cache.flush()
+            _, d, _ = await c("GET", "/api/queries")
+            assert {q["domain"]: q["rhiza"]["cache"] for q in d["queries"]}["www.example.de"] is None     # nicht mehr im Cache
+
+            class H:                                                         # Cache je Prozess: keine eindeutige Restzeit
+                shared, total = False, 3
+            srv.helpers = H()
+            _, d, _ = await c("GET", "/api/queries")
+            assert all(q["rhiza"]["cache"] is False for q in d["queries"])
+    go(t())

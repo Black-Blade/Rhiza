@@ -1,0 +1,14 @@
+services:
+  rhiza-absender:
+    build: .
+    image: rhiza-absender
+    container_name: rhiza-absender
+    network_mode: host          # sieht die Verbindungsliste des Servers selbst; öffnet keinen Port
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]        # zum Mitlesen nötig
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 64m
+    restart: unless-stopped
+    volumes:
+      - ./absender.conf:/etc/absender.conf:ro

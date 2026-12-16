@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anleitung als PDF: docs/anleitung.md + einstellungen.md + Anhang Apple-Profil + Neuerungen -> rhiza/ui/anleitung.pdf.
+"""Anleitung als PDF: docs/anleitung.md + einstellungen.md + Anhänge (Apple-Profil, Echter Absender) + Neuerungen -> rhiza/ui/anleitung.pdf.
 
 Das PDF liegt bei der Oberfläche: „? Hilfe“ öffnet es an der Stelle der Seite (anleitung.pdf#seite-filter …).
 Sprungmarke = Überschrift mit {#id} (sonst ASCII-Kurzform des Textes); Chrome legt Sprungmarken nur für
@@ -31,6 +31,7 @@ PARTS = [  # (Datei, Überschrift ersetzen durch – None = erste Überschrift w
     ("anleitung.md", None),
     ("einstellungen.md", "Teil 7 – Alle Einstellungen im Detail"),
     ("apple-profil.md", "Anhang – iPhone, iPad, Mac: immer über Rhiza (Apple-Profil)"),
+    ("echter-absender.md", "Anhang – Echter Absender: Erweiterung für den Server im Internet"),
     ("neuerungen.md", "Neuerungen"),
 ]
 OUT_PDF = os.path.join(ROOT, "rhiza", "ui", "anleitung.pdf")
@@ -70,6 +71,7 @@ def inline(text: str) -> str:
         f'<img src="file://{html.escape(os.path.join(DOCS, m.group(2)))}" alt="{html.escape(m.group(1))}">'), text)
     text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                   lambda m: f'<a href="{html.escape(m.group(2))}">{m.group(1)}</a>', text)
+    text = re.sub(r"&lt;(https?://[^\s&]+)&gt;", r'<a href="\1">\1</a>', text)      # <https://…> wie auf GitHub
     return re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], text)
 
 

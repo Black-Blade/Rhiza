@@ -12,6 +12,28 @@ Quelltext: <https://github.com/Black-Blade/Rhiza> · Copyright (C) 2026 Black-Bl
 (freie Software: nutzen, ändern, weitergeben erlaubt; wer eine veränderte Fassung anderen – auch nur über das Netz –
 anbietet, muss deren Quelltext offenlegen; ohne Gewährleistung).
 
+# Bitte zuerst lesen {#hinweise}
+
+**Rhiza ist ein privates Projekt.** Ich entwickle es in meiner Freizeit. Dahinter steht keine Firma, und es gibt keinen
+Support-Vertrag.
+
+**Nutzung auf eigene Gefahr.** Für Schäden, Ausfälle oder verlorene Daten übernehme ich keine Haftung, soweit das Gesetz es
+zulässt. Es gibt keine Gewährleistung. Das steht auch so in der Lizenz (Datei LICENSE, Abschnitte 15 bis 17).
+
+**Bei einem Fehler kann im ganzen Haus das Internet ausfallen.** Alle Geräte fragen Rhiza nach Adressen. Antwortet es nicht,
+öffnet sich keine Seite und kaum eine App, auch wenn die Leitung in Ordnung ist.
+
+**Fehler behebe ich, wenn ich Zeit habe.** Das kann dauern, und versprechen kann ich es nicht. Du musst dir also selbst
+helfen können, bis ein Fehler behoben ist.
+
+Darum, **bevor** du dein Netz umstellst:
+
+- **Den Weg zurück einmal ausprobieren:** alten DNS-Server wieder eintragen bzw. Unbound wieder aktivieren (1.4 und 1.6).
+- **Diese Anleitung als PDF speichern.** Ohne DNS ist sie im Internet nicht erreichbar.
+- **Die IP-Adresse der Firewall oder des Routers aufschreiben.** Über den Namen kommst du ohne DNS nicht hin.
+- **Den anderen im Haus Bescheid geben**, was sie tun können, wenn du nicht da bist.
+- **Nicht dort einsetzen, wo ein Ausfall Schaden anrichtet:** Firma, Praxis, Hausnotruf, Alarmanlage.
+
 # Für Einsteiger – Rhiza in 10 Minuten {#einsteiger}
 
 Dieser Teil ist für alle, die mit DNS, Firewalls und Kommandozeilen nichts am Hut haben. Er erklärt nur das
@@ -461,10 +483,14 @@ Oben steht die **Version**; ein Klick führt zu „Update“.
 
 ## Query-Log {#seite-query-log}
 
-Jede Anfrage live (alle 5 Sekunden): Zeit, Gerät, Name, Typ, **Status**, Antwort, Dauer. Suche nach Domain,
+Jede Anfrage live (alle 5 Sekunden): Zeit, Gerät, Name, Typ, **Status**, Cache-Restzeit, Dauer. Suche nach Domain,
 IP, Gerätename oder Client-ID; Filter nach Status (gefiltert, Cache, ab Root, weitergeleitet …).
 
 - Unter einer Sperre steht, **wer** gesperrt hat: Filterliste mit Namen, Dienst, eigene Regel, Land oder Zeitfilter.
+- **aus 203.0.113.7** unter dem Client ist der echte Absender hinter einem Server, der DNS weiterleitet (Empfang → „Echter
+  Absender“). Der Ort kommt aus der GeoIP-Datei, im Mobilfunk ist das meist nur der Standort des Anbieters. Port und
+  Uhrzeit stehen in den Details.
+- **Cache noch** zeigt, wie lange die Antwort jetzt noch aus dem Cache kommt, darunter die volle Haltezeit (TTL).
 - **Details** zeigen Regel, Antwort und die Knöpfe **Sperren / Freigeben** für diese Domain – für das Gerät, seine
   Gruppe oder alle.
 - Der **Status ist anklickbar** und führt in den zuständigen Menüpunkt (Gefiltert → Filter mit „Domain prüfen“,
@@ -517,12 +543,20 @@ Wie Anfragen ankommen.
 - **Zertifikat von einer Freigabe holen (SMB):** z. B. von einem NAS oder Server, auf dem das Zertifikat entsteht.
   Rhiza spricht nur SMB 3.1.1 und immer verschlüsselt, holt in einem einstellbaren Takt und übernimmt Änderungen
   ohne Neustart.
+- **OPNsense-Oberfläche** (nur mit dem Plugin, Vorgabe aus): Rhiza stellt dasselbe Zertifikat auch für die Weboberfläche der
+  OPNsense ein und hält es bei jeder Erneuerung aktuell. Über den angezeigten Namen warnt der Browser dann nicht mehr. Antwortet
+  die Oberfläche nach der Umstellung nicht, kommt das alte Zertifikat von selbst zurück.
 - **Client-IDs** (wie AdGuard): `handy.dns.example.de` (DoT/DoQ) bzw. `https://dns.example.de/dns-query/handy`
   (DoH). Je ID: Gruppe und **Einstieg** – „nach 2“ (öffentliche Antworten, ohne Umschreibungen und Overrides),
   „vor 2“ (wie zu Hause) oder „zu Hause wie Port 53, sonst nach 2“. Knöpfe „Zufall“ (Name + 16 Zeichen, schwer zu
   erraten) und „Kopieren“. „Nur diese Client-IDs zulassen“ lehnt Fremde von außen ab.
 - **Geräte im Heimnetz ohne Schritt 2:** IPs, die keine Umschreibungen und Overrides bekommen (z. B. ein LANCache, der
   die echten Adressen braucht).
+- **Echter Absender:** Leitet ein Server mit fester Adresse DNS von unterwegs durch einen Tunnel an Rhiza weiter, sieht Rhiza
+  nur die Adresse dieses Servers. Ein kleiner Docker-Dienst auf dem Server meldet die echte Adresse mit Port, sie steht
+  dann im Query-Log. Warum man das braucht und wie man den Dienst installiert, steht im Anhang „Echter Absender“
+  (`docs/echter-absender.md`). Ist der Schalter aus, gibt es die Adresse für Meldungen nicht. Der Dienst sitzt nicht in der Leitung und ändert keine Firewall-Regel. Gruppen, Sperren und
+  erlaubte Netze richten sich weiter nach der Adresse, die Rhiza selbst sieht.
 - **Apple-Profil** je Client-ID: siehe Anhang.
 
 ## 2 Umschreibungen {#seite-umschreibungen}
@@ -618,6 +652,15 @@ Cache geleert, soweit sich der Weg geändert hat.
 
 **Über Rhiza abfragen:** schickt einen Namen durch alle Schritte wie ein Gerät und zeigt, welcher Schritt geantwortet
 hat. **Leitung:** Ergebnis des Selbsttests (kommen die Antworten wirklich von den Root-Servern?).
+
+**Root-Server** (nur bei „Ab Root“): darunter steht, wie schnell die 13 Root-Server gerade antworten. Ganz oben der
+Schalter **„Root-Liste lokal halten“** (Vorgabe aus): Rhiza holt die Liste aller Endungen, etwa einmal am Tag, und schlägt selbst
+nach, welcher Server für `.de` oder `.com` zuständig ist.
+
+- Läuft weiter, auch wenn kein Root-Server erreichbar ist – bis zu 7 Tage mit der letzten Kopie.
+- Tippfehler wie `drucker.fritzbox` verlassen das Haus nicht, die Antwort „gibt es nicht“ kommt sofort.
+- Jede Kopie wird geprüft: Signatur gegen die Schlüssel der IANA, dazu die Prüfsumme über die ganze Liste. Stimmt ein
+  Zeichen nicht, wird sie verworfen und die alte gilt weiter.
 
 ## 7 Weltkarte {#seite-weltkarte}
 
@@ -727,6 +770,21 @@ auf Debian/Ubuntu: `rhiza …`, in Docker: `docker exec rhiza python -m rhiza -c
 | `drill … -p 5300` fragt Port 53 | Optionen vor den Namen: `drill -p 5300 name @ip` |
 
 **Logs:** OPNsense `/var/log/rhiza.log` · Debian/Ubuntu `journalctl -u rhiza` · Docker `docker logs rhiza`.
+
+## Fragen, Fehler, Wünsche {#fragen}
+
+Rhiza ist ein **privates Hobbyprojekt**. Hilfe gibt es gern, aber nur, wenn gerade Zeit ist, ohne feste Antwortzeiten, ohne
+Gewährleistung und ohne Haftung. Was das für dein Netz heißt, steht ganz vorn unter „Bitte zuerst lesen“.
+
+- **Erst hier nachsehen:** die Tabelle oben, dann das Query-Log und die Log-Datei. Das meiste klärt sich dort.
+- **Fehler und Wünsche** bitte auf GitHub unter „Issues“ eintragen: <https://github.com/Black-Blade/Rhiza/issues>. So
+  finden auch andere die Antwort.
+- **Dazuschreiben:** Version (steht oben in der Übersicht), wo Rhiza läuft (OPNsense, Debian/Ubuntu, Docker), was du getan
+  hast, was du erwartet hast und was passiert ist.
+- **Vorher unkenntlich machen:** Issues kann jeder lesen. Log und Query-Log zeigen, welches Gerät welche Seiten aufruft –
+  also Gerätenamen, eigene Adressen und Domains ersetzen. Passwörter und Token nie mitschicken.
+- **Für den Notfall** den bisherigen DNS-Server griffbereit halten (Schritt 4, „Zurück geht immer“). Ohne DNS wirkt es, als
+  wäre das ganze Internet weg.
 
 ---
 

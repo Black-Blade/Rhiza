@@ -44,7 +44,7 @@ class DohServer(DotServer):
 
     # ------------------------------------------------------------------ eine DoH-Anfrage
     async def request(self, method: str, path: str, query: dict, headers: dict, body: bytes, peer: str,
-                      sni: str | None) -> tuple[int, bytes, str, list]:
+                      sni: str | None, port: int = 0) -> tuple[int, bytes, str, list]:
         """-> (HTTP-Status, Rumpf, Content-Type, weitere Kopfzeilen)."""
         m = _PATH.fullmatch(path.lower())
         if m is None:
@@ -69,30 +69,30 @@ class DohServer(DotServer):
         t = srv.settings.tls() if srv.settings is not None else {}
         who = who_for(sni, t, srv.groups.groups, srv.allowed(peer), cid=m.group(1), proto="DoH", peer=peer) or Who(proto="DoH")
         self.served += 1
-        resp = await srv.handle(wire, peer, udp=False, who=who)
+        resp = await srv.handle(wire, peer, udp=False, who=who, via=("tcp", peer, port))
         if resp is None:
             return 400, b"keine DNS-Anfrage\n", "text/plain", []
         return 200, resp, CTYPE, [("Cache-Control", f"max-age={_min_ttl(resp)}")]
 
     # ------------------------------------------------------------------ Verbindung
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        peer = writer.get_extra_info("peername")[0]
+        peer, port = writer.get_extra_info("peername")[:2]
         sslobj = writer.get_extra_info("ssl_object")
         sni = self._sni.pop(id(sslobj), None) if sslobj is not None else None
         alpn = sslobj.selected_alpn_protocol() if sslobj is not None else None
         self.conns.add(writer)
         try:
             if alpn == "h2" and HAVE_H2:
-                await self._h2(reader, writer, peer, sni)
+                await self._h2(reader, writer, peer, sni, port)
             else:
-                await self._h1(reader, writer, peer, sni)
+                await self._h1(reader, writer, peer, sni, port)
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, ssl.SSLError, OSError):
             pass
         finally:
             self.conns.discard(writer)
             writer.close()
 
-    async def _h1(self, reader, writer, peer, sni) -> None:
+    async def _h1(self, reader, writer, peer, sni, port) -> None:
         while True:
             req, keep = await read_request(reader, peer, max_body=MAX_MSG)
             if req is None:
@@ -101,12 +101,12 @@ class DohServer(DotServer):
                 await write_response(writer, req, False)
                 return
             status, body, ctype, extra = await self.request(req.method, req.path, req.query, req.headers, req.body,
-                                                            peer, sni)
+                                                            peer, sni, port)
             await write_response(writer, Response(status, body, ctype, extra), keep)
             if not keep:
                 return
 
-    async def _h2(self, reader, writer, peer, sni) -> None:
+    async def _h2(self, reader, writer, peer, sni, port) -> None:
         conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=False, header_encoding="utf-8"))
         conn.initiate_connection()
         writer.write(conn.data_to_send())
@@ -118,7 +118,7 @@ class DohServer(DotServer):
             query = {k: v[-1] for k, v in urllib.parse.parse_qs(qs, keep_blank_values=True).items()}
             try:
                 status, body, ctype, extra = await self.request(st["headers"].get(":method", ""), urllib.parse.unquote(path),
-                                                                query, st["headers"], bytes(st["body"]), peer, sni)
+                                                                query, st["headers"], bytes(st["body"]), peer, sni, port)
             except Exception:                               # noqa: BLE001
                 log.exception("DoH")
                 status, body, ctype, extra = 500, b"", "text/plain", []

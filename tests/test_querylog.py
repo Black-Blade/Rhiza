@@ -185,7 +185,7 @@ def test_rein_raus_je_domain(tmp_path):
     c.close()
     q2 = QueryLog(db)
     assert q2.top("name", None, 5, False, True) == [("a.example", 5, 2), ("b.example", 3, 3)]
-    assert q2.db.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert q2.db.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_sperrgrund_nennt_liste():
@@ -216,3 +216,66 @@ def test_dateien_nur_fuer_eigentuemer(tmp_path):
     c = Cache()
     c.save(str(tmp_path / "cache.json.gz"))
     assert stat.S_IMODE((tmp_path / "cache.json.gz").stat().st_mode) == 0o600
+
+
+def test_trefferzahlen_gemerkt_und_trotzdem_richtig(tmp_path):
+    """Query-Log zählt nur neue Zeilen nach – das Ergebnis muss immer gleich einer vollen Zählung sein."""
+    import random
+    import sqlite3
+    now = [1_000_000.0]
+    q = QueryLog(str(tmp_path / "q.db"), days=1, clock=lambda: now[0])
+    other = QueryLog(str(tmp_path / "q.db"), days=1, clock=lambda: now[0])        # wie ein zweiter DNS-Prozess
+    raw = sqlite3.connect(str(tmp_path / "q.db"))
+    rnd = random.Random(1)
+
+    def full(w="1", *a):
+        return raw.execute(f"SELECT count(*) FROM queries WHERE {w}", a).fetchone()[0]
+
+    def check():
+        _, f, t = q.search(limit=5)
+        assert f == t == full()
+        assert q.search(limit=5, statuses=["blocked"])[1:] == (full("reason = 'x'"), full())
+        assert q.search(limit=5, client=C, domain="*b*")[1] == full("client = ? AND name LIKE '%b%'", C)
+        cur = raw.execute("SELECT max(id) - 7 FROM queries").fetchone()[0]
+        if cur:
+            assert q.search(limit=5, cursor=cur)[1] == full("id <= ?", cur)
+            assert q.search(limit=5, statuses=["blocked"], cursor=cur)[1] == full("id <= ? AND reason = 'x'", cur)
+
+    check()                                                                        # leeres Protokoll
+    gone = 0
+    for step in range(40):
+        for _ in range(rnd.randrange(0, 30)):
+            st = rnd.choice(["blocked", "cache", "upstream"])
+            rnd.choice([q, other]).add(rnd.choice([C, "192.0.2.9"]), rnd.choice("abc") + ".example", 1, st, 0, "", 1.0,
+                                       "x" if st == "blocked" else "")
+        q.flush()
+        other.flush()
+        now[0] += 3600 * rnd.random() * 8
+        if step % 9 == 8:
+            gone += q.prune()
+            q.warm()
+        if step == 25:
+            q.clear("log")
+        check()
+    assert gone > 0 and len(q._counts) <= 32
+    for i in range(50):
+        q.search(limit=1, domain=f"n{i}.example")
+    assert len(q._counts) == 32
+    q.close()
+    other.close()
+
+
+def test_trefferzahl_liest_nur_neue_zeilen(tmp_path):
+    q = QueryLog(str(tmp_path / "q.db"))
+    for i in range(20):
+        q.add(C, f"h{i}.example", 1, "cache", 0, "", 1.0)
+    q.flush()
+    q.search(limit=1, statuses=["cache"])
+    seen = []
+    q._r().set_trace_callback(seen.append)
+    q.add(C, "neu.example", 1, "cache", 0, "", 1.0)
+    q.flush()
+    assert q.search(limit=1, statuses=["cache"])[1:] == (21, 21)
+    counts = [s for s in seen if "count(*)" in s]
+    assert len(counts) == 2 and all("id > 20" in s for s in counts), counts
+    q.close()

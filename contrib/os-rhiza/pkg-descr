@@ -5,3 +5,7 @@ per-client groups, rewrites, query log and statistics, DoT/DoH/DoQ.
 All Rhiza pages are shown in the OPNsense menu (Services: Rhiza).
 Settings are stored as XML fields in the OPNsense configuration
 (OPNsense/rhiza/settings) and travel with every configuration backup.
+
+Private spare-time project: use at your own risk, no warranty, no
+liability to the extent permitted by law. If the resolver fails, the
+whole network may lose internet access.

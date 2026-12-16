@@ -179,6 +179,10 @@ class Api:
             ("POST", "/api/rhiza/upstream/check"): self.upstream_check,
             ("POST", "/api/rhiza/upstream/test"): self.upstream_test,
             ("POST", "/api/rhiza/query"): self.query_post,
+            ("GET", "/api/rhiza/rootzone"): self.rootzone_get,
+            ("PUT", "/api/rhiza/rootzone"): self.rootzone_put,
+            ("POST", "/api/rhiza/rootzone/fetch"): self.rootzone_fetch,
+            ("POST", "/api/rhiza/rootzone/measure"): self.rootzone_measure,
             ("GET", "/api/rhiza/tls"): self.tls_get,
             ("POST", "/api/rhiza/tls/check"): self.tls_check,
             ("PUT", "/api/rhiza/tls"): self.tls_put,
@@ -187,6 +191,8 @@ class Api:
             ("GET", "/api/rhiza/tls/smb"): self.tls_smb_get,
             ("PUT", "/api/rhiza/tls/smb"): self.tls_smb_put,
             ("POST", "/api/rhiza/tls/smb/fetch"): self.tls_smb_fetch,
+            ("GET", "/api/rhiza/tls/webgui"): self.tls_webgui_get,
+            ("PUT", "/api/rhiza/tls/webgui"): self.tls_webgui_put,
             ("GET", "/api/rhiza/netcup"): self.netcup_get,
             ("PUT", "/api/rhiza/netcup"): self.netcup_put,
             ("GET", "/api/rhiza/netcup/zone"): self.netcup_zone_get,
@@ -229,6 +235,8 @@ class Api:
             ("GET", "/api/rhiza/globe"): self.globe_get, ("GET", "/api/rhiza/timeline"): self.timeline,
             ("PUT", "/api/rhiza/geo"): self.geo_put,
             ("PUT", "/api/rhiza/geo/home"): self.geo_home_put,
+            ("GET", "/api/rhiza/absender"): self.absender_get, ("PUT", "/api/rhiza/absender"): self.absender_put,
+            ("POST", "/api/rhiza/absender"): self.absender_report,
             ("GET", "/api/rhiza/embed"): self.embed_get,
             ("PUT", "/api/rhiza/embed"): self.embed_put,
             ("POST", "/api/rhiza/geo/home/detect"): self.geo_home_detect,
@@ -243,7 +251,8 @@ class Api:
             (("DELETE", re.compile(r"/api/rhiza/rewrites/(\d+)")), self.rewrite_delete),
         ]
         # Apple-Profil zum Abholen: Kennung = Berechtigung (zufällig, 10 min), damit ein normaler Link reicht
-        self.public = {("GET", "/api/auth"), ("POST", "/api/auth"), ("DELETE", "/api/auth"), ("GET", "/api/rhiza/tls/apple/file")}
+        self.public = {("GET", "/api/auth"), ("POST", "/api/auth"), ("DELETE", "/api/auth"), ("GET", "/api/rhiza/tls/apple/file"),
+                       ("POST", "/api/rhiza/absender")}       # eigener Schlüssel, kann nur melden (absender.py)
         self._apple_files: dict[str, tuple[float, bytes, str]] = {}
 
     # ------------------------------------------------------------- Rahmen
@@ -283,7 +292,7 @@ class Api:
         except ValueError as e:
             log.info("API %s %s abgelehnt: %s", req.method, path, e)
             return self._error(400, "bad_request", "Invalid request", str(e), t0)
-        if status >= 400 and req.method != "GET":
+        if status >= 400 and req.method != "GET" and path != "/api/rhiza/absender":     # kommt im Takt, meldet absender.py selbst
             log.info("API %s %s abgelehnt (%d): %s", req.method, path, status,
                      (data.get("error") or {}).get("message") if isinstance(data, dict) else "")
         if status == 204:
@@ -628,6 +637,27 @@ class Api:
             clients["0.0.0.0"] = {"name": "other clients", "total": others}
         return 200, {"clients": clients, "history": hist}, []
 
+    FROM_CACHE = {"cache", "upstream", "forward", "stale"}     # Antworten, die im Cache liegen (können)
+
+    def _cache_left(self, rows, limit: int = 200) -> dict:
+        """(Name, Typ) -> {"left", "ttl"} in s: wie lange die Antwort JETZT noch aus dem Cache kommt | None = nicht mehr drin.
+        Läuft im DNS-Thread (dort lebt der Cache) – darum höchstens `limit` Zeilen. Hat jeder DNS-Prozess seinen eigenen Cache,
+        gäbe es keine eindeutige Antwort -> leer."""
+        h = self.srv.helpers
+        if h is not None and not h.shared and h.total > 1:
+            return {}
+        out = {}
+        for r in rows[:limit]:
+            key = (r["name"], r["type"])
+            if key in out or r["status"] not in self.FROM_CACHE:
+                continue
+            try:
+                t = self.srv.resolver.cache.lifetime(dns.name.from_text(r["name"]), dns.rdatatype.from_text(r["type"]))
+            except (dns.exception.DNSException, ValueError):
+                continue
+            out[key] = None if t is None else {"left": round(t[0]), "ttl": t[1]}
+        return out
+
     async def queries(self, req):
         q = await self._need_log()
         a = req.query
@@ -661,6 +691,7 @@ class Api:
             statuses=statuses, reply=a.get("reply") or None, text=text, text_clients=text_clients)
         names: dict[str, str | None] = {}
         out = []
+        left = self._cache_left(rows)
         for r in rows:
             if r["client"] not in names:
                 names[r["client"]] = self.client_name(r["client"])
@@ -674,7 +705,8 @@ class Api:
                 "dnssec": "UNKNOWN", "reply": {"type": r["reply"], "time": round((r["ms"] or 0) / 1000, 6)},
                 "list_id": None, "upstream": ("root#53" if r["status"] == "upstream" else "upstream#53") if r["status"] in FORWARDED else None,
                 "ede": {"code": 15 if r["status"] in BLOCKED else 0, "text": r["reason"] or None},
-                "rhiza": {"status": r["status"], "answer": r["answer"], "reason": r["reason"]},
+                "rhiza": {"status": r["status"], "answer": r["answer"], "reason": r["reason"], "origin": self._origin(r["origin"]),
+                          "cache": left.get((r["name"], r["type"]), False) if r["status"] in self.FROM_CACHE else False},
             })
         cursor = _int(a.get("cursor"), 0) or (rows[0]["id"] if rows else None)
         earliest = await _bg(q.earliest)
@@ -1266,6 +1298,23 @@ class Api:
             raise ValueError("Erst Server, Freigabe, Benutzer und Passwort speichern")
         await self.srv.certsync.run(c)
         return 200, self._smb_view(), []
+
+    # Dasselbe Zertifikat für die Weboberfläche der OPNsense – webguicert.py
+    async def tls_webgui_get(self, req):
+        return 200, {**await self.srv.webguicert.view(), "editable": self.srv.settings is not None}, []
+
+    async def tls_webgui_put(self, req):
+        """{"enabled": bool} – umgestellt wird danach im Hintergrund (die Antwort läuft evtl. selbst durch diese Oberfläche)."""
+        self._need_settings()
+        w, on = self.srv.webguicert, self._body(req).get("enabled")
+        if not isinstance(on, bool):
+            raise ValueError('"enabled": true oder false')
+        if not w.available():
+            raise ValueError("Geht nur mit dem Plugin auf der OPNsense")
+        if on != w.options()["enabled"]:
+            log.info("API: Zertifikat für die OPNsense-Oberfläche – %s", "an" if on else "aus")
+            w.enable(on)
+        return 200, {**await w.view(), "editable": True}, []
 
     # Domain bei netcup (netcup.py) – Zugang nie zurück, vor jeder Änderung Sicherung
     def _netcup_view(self) -> dict:
@@ -2044,6 +2093,78 @@ class Api:
                      "rule_count": len(spec.rules), "errors": srv.upstream_errors, "stats": stats,
                      "features": {"doh": upstreams.HAVE_DOH, "quic": upstreams.HAVE_QUIC},
                      "selftest": srv.selftest[0].status if srv.selftest is not None else None}, []
+
+    # Echter Absender hinter einer Weiterleitung (absender.py)
+    async def absender_get(self, req):
+        return 200, {"editable": self.srv.settings is not None, **self.srv.absender.status()}, []
+
+    async def absender_put(self, req):
+        """{enabled, new_key}: der Schlüssel steht nur in dieser einen Antwort, gespeichert wird sein Hash."""
+        from .absender import new_key
+        st, a, body, key = self._need_settings(), self.srv.absender, self._body(req), None
+        if not a.status()["available"]:
+            raise ValueError("Abfrageprotokoll ist aus (query_log in der Konfiguration setzen)")
+        o = a.options()
+        if "enabled" in body:
+            if not isinstance(body["enabled"], bool):
+                raise ValueError("enabled: true oder false")
+            o["enabled"] = body["enabled"]
+        if body.get("new_key") is True:
+            key, o["key_hash"] = new_key()
+            o["created"] = int(time.time())
+            a.seen.clear()
+            a.denied = None
+        st.set_absender(o)
+        self.srv.apply_logging()
+        if not o["enabled"] or key:
+            await _bg(self.log.clear_origins)
+        log.info("API: Echter Absender – %s%s", "an" if o["enabled"] else "aus", ", neuer Schlüssel" if key else "")
+        return 200, {"editable": True, **a.status(), "key": key}, []
+
+    async def absender_report(self, req):
+        a = self.srv.absender
+        if not a.options()["enabled"]:                 # Schalter aus: die Adresse gibt es nicht – wie jede unbekannte
+            return 404, {"error": {"key": "not_found", "message": "Not found", "hint": req.path}}, []
+        why = a.check(req.headers.get("x-rhiza-absender", ""), req.client) if req.client != LOCAL else "nur über das Netz"
+        if why:
+            return 403, {"error": {"key": "forbidden", "message": "Forbidden", "hint": why}}, []
+        return 200, await a.report(req.client, self._body(req)), []
+
+    def _origin(self, origin: str | None) -> dict | None:
+        """Echter Absender fürs Query-Log: IP, Port, Ort laut GeoIP (Anschluss bzw. Anbieter, nie genau)."""
+        if not origin:
+            return None
+        from .absender import split
+        ip, port = split(origin)
+        loc = self.srv.geoip.locate(ip) if self.srv.geoip is not None else None
+        return {"ip": ip, "port": port, "cc": loc[0] if loc else None, "country": loc[1] if loc else None, "city": loc[2] if loc else None}
+
+    # Root-Liste lokal halten (rootzone.py) + wie schnell die 13 Root-Server gerade antworten
+    async def rootzone_get(self, req):
+        return 200, {"editable": self.srv.settings is not None, **self.srv.rootzone.status()}, []
+
+    async def rootzone_put(self, req):
+        from . import rootzone
+        st, k = self._need_settings(), self.srv.rootzone
+        o = rootzone.check_options(self._body(req), k.options())
+        st.set_rootzone(o)
+        log.info("API: Root-Liste lokal halten – %s, alle %d h", "an" if o["enabled"] else "aus", o["hours"])
+        k.next_try = 0.0
+        self.srv._spawn(k.step())                          # holt im Hintergrund, die Seite fragt den Stand ab
+        await asyncio.sleep(0.05)
+        return await self.rootzone_get(req)
+
+    async def rootzone_fetch(self, req):
+        k = self.srv.rootzone
+        if not k.options()["enabled"]:
+            raise ValueError("Root-Liste lokal halten ist aus")
+        self.srv._spawn(k.fetch())
+        await asyncio.sleep(0.05)
+        return await self.rootzone_get(req)
+
+    async def rootzone_measure(self, req):
+        from . import rootzone
+        return 200, {"servers": await rootzone.measure(self.cfg, self.srv.resolver.hints), "at": self.clock()}, []
 
     async def upstream_check(self, req):
         """Nur prüfen (Gültigkeit beim Tippen) – nichts speichern."""

@@ -7,6 +7,10 @@ Rhiza ist ein DNS-Server, der selbst ab den Root-Servern auflöst und filtert wi
 läuft er als Plugin **os-rhiza** (Menü **Dienste → Rhiza DNS**). Die Installation ändert an deinem bisherigen DNS
 nichts: Rhiza startet auf **Port 5300 neben Unbound**. Umgestellt wird erst, wenn du es willst (Schritt 5).
 
+> **Privates Projekt, Nutzung auf eigene Gefahr.** Keine Gewährleistung und, soweit das Gesetz es zulässt, keine Haftung. Bei einem
+> Fehler kann im ganzen Haus das Internet ausfallen, und Fehler werden nur behoben, wenn Zeit dafür ist. Vor dem Umstellen den
+> Abschnitt „Bitte zuerst lesen“ in der [Anleitung](anleitung.md) lesen.
+
 ## Voraussetzungen
 
 - OPNsense **26.x** (Python 3.13), Zugang als `root` per SSH oder Konsole

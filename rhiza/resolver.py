@@ -190,7 +190,8 @@ class Resolver:
         self._private_idx = ZoneIndex(LOCALLY_SERVED + self.private_domains)
         self._private_cache: dict[str, bool] = {}
         self.stats = {"client": 0, "cache_hit": 0, "upstream": 0, "servfail": 0,
-                      "stale": 0, "prefetch": 0, "rebind": 0}
+                      "stale": 0, "prefetch": 0, "rebind": 0, "rootzone": 0}
+        self.rootzone = None                                # Root-Liste lokal (rootzone.Keeper setzt sie), None = Root fragen
         # Weiterleitung an Upstream-DNS-Server (upstreams.py) – Standard: Rekursion ab Root
         self.upstream_mode = "recursive"                    # oder "forward"
         self.upstream_spec = upstreams.Spec()
@@ -563,6 +564,12 @@ class Resolver:
         steps = 0                        # RFC 9156: Minimierung begrenzen
         first_zone = zone
         while True:
+            if zone == ROOT and qname != ROOT and self.rootzone is not None:
+                got = self._from_rootzone(qname, rdtype, ctx)
+                if isinstance(got, Answer):
+                    return got
+                zone, nsnames = got
+                known = zone
             if minimize and known != qname and steps < MAX_MINIMISE_STEPS:
                 send = dns.name.Name(qname.labels[-(len(known.labels) + 1):])
                 send_type = rdtype if send == qname else A
@@ -613,6 +620,33 @@ class Resolver:
                 self.cache.put_negative(qname, rdtype, nxdomain=True, soa=cl.soa, src=src)
                 return Answer(dns.rcode.NXDOMAIN, [], soa, origin="upstream")
             raise ResolveError(f"unerwartet: {cl.kind}")
+
+    def _from_rootzone(self, qname, rdtype, ctx: Ctx):
+        """Schritt „Root fragen“ aus der geprüften lokalen Kopie: -> (Endung, NS-Namen) wie ein Referral, oder die fertige
+        Antwort (Endung gibt es nicht, DS der Endung). Herkunft „cache“: es ging nichts nach draußen."""
+        rz = self.rootzone
+        tld = dns.name.Name(qname.labels[-2:])
+        self.stats["rootzone"] += 1
+        src = {"server": "Root-Liste (lokale Kopie)", "zone": ".", "proto": "–", "size": None, "rtt_ms": 0.0,
+               "at": self.cache.clock(), "forward": False, "shared": False}
+        hit = rz.lookup(tld)
+        if hit is None:
+            ctx.t(f"[.] lokale Root-Liste ? {tld} -> NXDOMAIN")
+            self.cache.put_negative(tld, A, nxdomain=True, soa=rz.soa, src=src)
+            return Answer(dns.rcode.NXDOMAIN, [], [rz.soa], cached=True, origin="cache")
+        ns, glue, ds = hit
+        if rdtype == DS and qname == tld:
+            if ds is not None:
+                self.cache.put_rrset(ds, RANK_ANSWER, src)
+                return Answer(dns.rcode.NOERROR, [ds], cached=True, origin="cache")
+            self.cache.put_negative(qname, DS, nxdomain=False, soa=rz.soa, src=src)
+            return Answer(dns.rcode.NOERROR, [], [rz.soa], cached=True, origin="cache")
+        ctx.t(f"[.] lokale Root-Liste ? {tld} -> REFERRAL {tld}")
+        ns = canonical_rrset(ns)
+        self.cache.put_rrset(ns, RANK_AUTHORITY, src)
+        for g in glue:
+            self.cache.put_rrset(g, RANK_ADDITIONAL, src)
+        return ns.name, [rd.target for rd in ns]
 
     async def _forward(self, qname, rdtype, fw, ctx: Ctx) -> Answer:
         """Forward-Zone (z. B. localdomain. -> dnsmasq): mit RD fragen, Server der

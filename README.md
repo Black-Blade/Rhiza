@@ -13,6 +13,23 @@ Das Ziel: **Unbound auf der OPNsense ersetzen** und dabei AdGuard Home, Pi-hole 
 > world map and a web UI (German and English). Runs on OPNsense (plugin `os-rhiza`), Debian/Ubuntu and Docker.
 > Only dependency for the core: dnspython. Docs are in German.
 
+## Bitte zuerst lesen
+
+- **Rhiza ist ein privates Projekt**, entwickelt in der Freizeit. Dahinter steht keine Firma, und es gibt keinen Support-Vertrag.
+- **Nutzung auf eigene Gefahr.** Für Schäden, Ausfälle oder verlorene Daten übernehme ich keine Haftung, soweit das Gesetz es
+  zulässt. Es gibt keine Gewährleistung (siehe [LICENSE](LICENSE), Abschnitte 15 bis 17).
+- **Bei einem Fehler kann im ganzen Haus das Internet ausfallen.** Alle Geräte fragen Rhiza nach Adressen. Antwortet es nicht,
+  öffnet sich keine Seite und kaum eine App, auch wenn die Leitung in Ordnung ist.
+- **Fehler behebe ich, wenn ich Zeit habe.** Das kann dauern, und versprechen kann ich es nicht.
+
+Darum vor dem Umstellen den Weg zurück zum alten DNS-Server kennen und einmal ausprobieren. Wo ein Ausfall Schaden anrichtet
+(Firma, Praxis, Hausnotruf), gehört Rhiza nicht hin.
+
+> **English – please read first:** Rhiza is a private spare-time project. Use it at your own risk: no warranty, and no
+> liability for damage, outages or lost data to the extent permitted by law (see [LICENSE](LICENSE), sections 15 to 17). If it
+> fails, your whole network may lose internet access, because every device asks it for addresses. Bugs get fixed when I have
+> time, without any promise. Know your way back to your previous DNS server before you switch.
+
 <p align="center"><img src="docs/bilder/uebersicht.jpg" alt="Rhiza – Übersicht" width="760"></p>
 
 ## Holen
@@ -44,6 +61,8 @@ sh install.sh                        # oder direkt auf dem Zielrechner, im entpa
 [docs/anleitung.md](docs/anleitung.md) · als PDF zum Weitergeben: [rhiza/ui/anleitung.pdf](rhiza/ui/anleitung.pdf) (auch in der Oberfläche: „? Hilfe“) ·
 Neuerungen je Version: [docs/neuerungen.md](docs/neuerungen.md). Schritt für Schritt nur für die OPNsense:
 [docs/installation-opnsense.md](docs/installation-opnsense.md).
+Erweiterung für einen Server im Internet, damit das Query-Log die echte Adresse von Geräten unterwegs zeigt:
+[docs/echter-absender.md](docs/echter-absender.md).
 
 Art und Optionen erzwingen: `sh install.sh docker --port 5300` · `sh rollout.sh root@host debian --no-start` ·
 eigener SSH-Aufruf: `SSH="ssh -p 2222" sh rollout.sh root@host`. Mit Compose statt Skript: `docker compose up -d --build`.
@@ -270,6 +289,7 @@ rhiza/
   doh.py         DNS-over-HTTPS-Server (HTTP/2 per h2, HTTP/1.1)
   doq.py         DNS-over-QUIC-Server (aioquic)
   tls.py         Zertifikat prüfen, Apple-Profil bauen und signieren
+  webguicert.py  dasselbe Zertifikat für die Weboberfläche der OPNsense, mit Rückweg
   smb.py         eigener SMB-3.1.1-Leser (NTLMv2, AES-GCM/CCM) – nur lesen
   certsync.py    Zertifikat von SMB-Freigabe holen, prüfen, übernehmen
   filter.py      Filter-Engine (AdGuard-Syntax), Index in SQLite
@@ -291,6 +311,7 @@ rhiza/
   shadow.py      Schattenvergleich + Auswertung
   health.py      Gesundheitsprüfung
 tests/           Mini-Autoritative mit Fehlermodi, Test-Hierarchie, Tests
+contrib/vps/     rhiza-absender: meldet vom Server im Internet den echten Absender (Docker/Portainer)
 docs/logo/       Logo (SVG): Bildmarke, App-Icon, Favicon, Schriftzug hell/dunkel
 ```
 
@@ -308,6 +329,13 @@ Ein Punkt oben ist die DNS-Wurzel „.“, darunter wachsen Wurzeln wie die Dele
 
 Schriftzug: IBM Plex Sans/Mono als Pfade (SIL Open Font License 1.1).
 
+## Fragen und Fehler
+
+Rhiza ist ein **Hobbyprojekt**, entwickelt in der Freizeit. Hilfe gibt es gern, aber nur, wenn gerade Zeit ist – ohne feste
+Antwortzeiten. Fehler und Wünsche bitte unter [Issues](https://github.com/Black-Blade/Rhiza/issues), mit Version und
+System (OPNsense, Debian/Ubuntu, Docker). Issues sind öffentlich: Gerätenamen, eigene Adressen und Domains vorher
+unkenntlich machen, Passwörter und Token nie mitschicken.
+
 ## Lizenz
 
 Copyright (C) 2026 Black-Blade (<https://github.com/Black-Blade/Rhiza>)
@@ -315,7 +343,7 @@ Copyright (C) 2026 Black-Blade (<https://github.com/Black-Blade/Rhiza>)
 Rhiza ist freie Software unter der **GNU Affero General Public License v3.0 oder neuer** (AGPL-3.0-or-later),
 siehe [LICENSE](LICENSE). Nutzen, ändern und weitergeben ist erlaubt. Wer Rhiza verändert und anderen – auch nur über
 das Netz, z. B. als DNS-Dienst – zur Verfügung stellt, muss den geänderten Quelltext unter derselben Lizenz
-offenlegen. Ohne jede Gewährleistung.
+offenlegen. Ohne jede Gewährleistung und ohne Haftung, siehe „Bitte zuerst lesen“ oben.
 
 ## Daten und Code Dritter
 

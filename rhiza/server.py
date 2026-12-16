@@ -29,6 +29,7 @@ import dns.rrset
 
 from .config import Config
 from .filter import FilterEngine, FilterFollower, FilterSet, Match
+from .absender import Absender
 from .geoip import GeoIP
 from .groups import ClientGroups
 from .querylog import BLOCKED as _BLOCKED_ORIGINS, QueryLog
@@ -36,6 +37,7 @@ from .services import ServiceBlocker, parse_pause, paused
 from .local import LocalRecords
 from .rewrites import PASS, Rewrites
 from .resolver import Answer, Resolver
+from .rootzone import Keeper
 from .catalog import Catalog
 from .settings import open_settings
 from .shadow import Shadow
@@ -287,6 +289,7 @@ class DnsServer:
             self.services.on_catalog = self.adopt_new_services        # neue Dienste aus der Liste gleich sperren
             self.adopt_new_services(self.services.catalog_ids())
         self.querylog = QueryLog(cfg.query_log, cfg.query_log_days) if cfg.query_log else None
+        self.absender = Absender(self.querylog, self.settings)     # echter Absender hinter einer Weiterleitung
         self.apply_logging()
         if self.querylog is not None:
             resolver.on_upstream = self._on_upstream              # Weltkarte „DNS-Server“ + Erdkugel live
@@ -302,6 +305,10 @@ class DnsServer:
             from .anomaly import Watch
             self.anomaly = Watch(self.querylog, os.path.join(os.path.dirname(os.path.abspath(cfg.query_log)), "anomaly.json"),
                                  self.geoip, self.settings, kea_leases=cfg.kea_leases, kea_config=cfg.kea_config)
+        sdb = getattr(cfg, "settings_db", "") or ""
+        self.rootzone = Keeper(os.path.join(os.path.dirname(os.path.abspath(sdb)), "rootzone.json.gz")
+                               if sdb and sdb != ":memory:" else None,
+                               resolver, cfg, self.settings, follower)
         self.stats = {"blocked": 0, "rewritten": 0, "allowed": 0}
         self.started = time.time()
         self.selftest = None                       # (SelftestResult, Zeitpunkt) – für Oberfläche/API
@@ -322,6 +329,8 @@ class DnsServer:
         self.doq = DoqServer(self)                 # DNS-over-QUIC (dito)
         from .certsync import CertSync
         self.certsync = CertSync(self)             # Zertifikat von SMB-Freigabe holen (dito)
+        from .webguicert import WebguiCert
+        self.webguicert = WebguiCert(self)         # dasselbe Zertifikat für die OPNsense-Oberfläche (dito)
         from .update import Updater
         sdb = getattr(cfg, "settings_db", "") or ""
         self.updater = Updater(self.settings, os.path.join(os.path.dirname(os.path.abspath(sdb)), "update") if sdb else None)
@@ -330,6 +339,7 @@ class DnsServer:
         """Protokoll/Statistik-Einstellungen (kv logging) – alle Prozesse, auch nach Änderung (data_version)."""
         if self.querylog is not None and self.settings is not None:
             self.querylog.configure(self.settings.logging(self.cfg.query_log_days * 24))
+            self.querylog.origin_on = bool(self.settings.absender()["enabled"])
 
     def _on_upstream(self, ip: str, rtt: float | None) -> None:
         """Jede Frage nach draußen: Protokoll (Stunden-Summe) und Ring für die Erdkugel (live, letzte 2.000)."""
@@ -691,6 +701,8 @@ class DnsServer:
             if self.anomaly.kea_leases:
                 self._dhcp_task = loop.create_task(self._dhcp_watch())
         self._lag_task = loop.create_task(self._lag_watch())
+        if self.settings is not None and not self._fixed_listen:
+            self._rootzone_task = loop.create_task(self.rootzone.watch())
         if self.settings is not None and not self._fixed_listen:   # Helfer folgen dem Hauptprozess, alle einer
             self._follow_task = loop.create_task(self._follow_settings())   # Wiederherstellung in OPNsense (config.xml)
         if not self.follower and not self._fixed_listen and self.settings is not None:   # DoT nur im Hauptprozess
@@ -700,6 +712,7 @@ class DnsServer:
             self._doh_task = loop.create_task(self.doh.watch())
             self._doq_task = loop.create_task(self.doq.watch())
             self._cert_task = loop.create_task(self.certsync.watch())
+            self._webgui_task = loop.create_task(self.webguicert.watch())
             self._update_task = loop.create_task(self.updater.watch())     # Update: Ergebnis melden, täglich prüfen
         if (not self.follower and not self._fixed_listen and self.host_entries is not None
                 and OpnsenseHostSync.usable(getattr(self.cfg, "unbound_config_xml", ""))):
@@ -868,6 +881,7 @@ class DnsServer:
                     gone = await asyncio.to_thread(self.querylog.prune)
                     if gone:
                         log.info("Abfrageprotokoll: %d alte Einträge gelöscht", gone)
+                    await asyncio.to_thread(self.querylog.warm)
             except Exception:
                 log.exception("Abfrageprotokoll: Schreiben fehlgeschlagen")
 
@@ -896,8 +910,8 @@ class DnsServer:
             await asyncio.sleep(self.anomaly.options()["dhcp_every"])
 
     async def stop(self) -> None:
-        for name in ("_anomaly_task", "_dhcp_task", "_log_task", "_lag_task", "_follow_task", "_net_task", "_dot_task", "_doh_task", "_doq_task", "_cert_task", "_update_task",
-                     "_hosts_task"):
+        for name in ("_anomaly_task", "_dhcp_task", "_log_task", "_lag_task", "_follow_task", "_net_task", "_dot_task", "_doh_task", "_doq_task", "_cert_task", "_webgui_task", "_update_task",
+                     "_hosts_task", "_rootzone_task"):
             task = getattr(self, name, None)
             if task is not None:
                 task.cancel()
@@ -929,7 +943,8 @@ class DnsServer:
         return any(addr in n for n in self.allow)
 
     # --------------------------------------------------------------- Kern
-    async def handle(self, wire: bytes, client_ip: str, udp: bool, who=None) -> bytes | None:
+    async def handle(self, wire: bytes, client_ip: str, udp: bool, who=None, via: tuple | None = None) -> bytes | None:
+        """via = (tcp|udp, IP, Port) des Pakets – nur fürs Protokoll (echter Absender, absender.py)."""
         try:
             q = dns.message.from_wire(wire)
         except dns.exception.DNSException:
@@ -967,7 +982,7 @@ class DnsServer:
             ms = (asyncio.get_running_loop().time() - t0) * 1000
             reason = ans.note or next((text for _, text in ans.ede if text), "")
             self.querylog.add(who.cid if who is not None and who.cid else client_ip, qn.name, qn.rdtype, ans.origin or "error", ans.rcode,
-                              ans.answer, ms, reason)
+                              ans.answer, ms, reason, via=via)
 
         r.set_rcode(ans.rcode)
         r.answer.extend(ans.answer)
@@ -1240,12 +1255,12 @@ class DnsServer:
         return Answer(local.rcode, chain, local.authority, cached=True, origin="local")
 
     async def _tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        peer = writer.get_extra_info("peername")[0]
+        peer, port = writer.get_extra_info("peername")[:2]
         self._conns.add(writer)
         lock = asyncio.Lock()
 
         async def answer(data):
-            resp = await self.handle(data, peer, udp=False)
+            resp = await self.handle(data, peer, udp=False, via=("tcp", peer, port))
             if resp is not None:
                 async with lock:
                     writer.write(struct.pack("!H", len(resp)) + resp)
@@ -1278,7 +1293,7 @@ class _Udp(asyncio.DatagramProtocol):
 
     def datagram_received(self, data, addr):
         async def run():
-            resp = await self.server.handle(data, addr[0], udp=True)
+            resp = await self.server.handle(data, addr[0], udp=True, via=("udp", addr[0], addr[1]))
             if resp is not None:
                 self.transport.sendto(resp, addr)
         self.server._spawn(run())

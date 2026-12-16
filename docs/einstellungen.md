@@ -137,6 +137,8 @@ Je Knopf steht die Anzahl der letzten 24 h dabei.
 | Typ | Art der Anfrage. | – | A, AAAA, HTTPS, PTR … |
 | Status | Was Rhiza gemacht hat (Werte unten). Bei Sperren steht darunter klein, wer gesperrt hat (Liste, Dienst, Gruppe, Land). | – | Status |
 | Status anklicken | Öffnet den Menüpunkt, der entschieden hat: Gefiltert → Filter mit ausgefülltem „Domain prüfen“, Dienst gesperrt → Gesperrte Dienste, Sperrzeit → Zeitfilter, Land gesperrt → Weltkarte, Lokal → Umschreibungen, Cache und Stale → Cache bei diesem Namen, Ab Root, Weitergeleitet und SERVFAIL → Auflösung. | – | – |
+| Echter Absender | Adresse und Port, mit denen ein Gerät wirklich im Netz ist, wenn ein Server dazwischen weiterleitet (Empfang → „Echter Absender“). „der Server selbst“ = die Anfrage kam von diesem Server. Suche nach der IP findet auch diese Adresse. Ort laut GeoIP, nie genau. | leer | IP:Port |
+| Cache noch | So lange kommt die Antwort **jetzt** noch aus dem Cache, darunter die volle Haltezeit (TTL). Zählt weiter, auch bei „Angehalten“. „abgelaufen“ = nicht mehr im Cache, die nächste Anfrage holt sie neu. „–“ = kommt nicht aus dem Cache (gesperrt, eigener Eintrag, Fehler) oder jeder DNS-Prozess hat seinen eigenen Cache. | – | s, min, h, d |
 | Dauer | Zeit bis zur Antwort. | – | ms |
 
 ### Status-Werte der Tabelle Anfragen
@@ -245,6 +247,15 @@ Für Geräte, die echte öffentliche Antworten brauchen, z. B. einen Cache-Proxy
 | IP | Gerät, das ohne Umschreibungen, eigene Einträge und Unbound-Overrides auflöst. Frei eintippbar, auch wenn das Gerät noch nie gefragt hat. | – | IPv4 / IPv6, keine doppelt |
 | Bemerkung | Freitext. | leer | Text |
 
+### Echter Absender
+
+Für Geräte, die von unterwegs über einen Server mit fester Adresse kommen. Dort läuft ein kleiner Docker-Dienst (`contrib/vps`), der in der Verbindungsliste des Kerns mitliest und Rhiza meldet, wer hinter der Tunnel-Adresse steckt. Installation Schritt für Schritt: Anhang „Echter Absender“. Nur Anzeige: Gruppen, Sperren und erlaubte Netze ändern sich nicht.
+
+| Feld (wie in der Oberfläche) | Wofür / was passiert | Vorgabe | Werte / Bereich |
+|---|---|---|---|
+| Echten Absender annehmen | An: die Adresse `/api/rhiza/absender` nimmt Meldungen an. Aus: es gibt sie nicht (404), auch nicht mit richtigem Schlüssel. Rhiza ordnet die Meldungen zu und schreibt Adresse und Port ins Abfrageprotokoll. Ist „Client-IP anonymisieren“ an, wird auch diese Adresse gekürzt und der Port weggelassen. Meldet sich der Dienst 45 s nicht oder ist die Zuordnung unsicher, bleibt das Feld leer. | aus | an / aus |
+| Schlüssel erzeugen | Schlüssel für den Dienst. Er wird nur einmal angezeigt, Rhiza speichert nur eine Prüfsumme. Er kann nur melden, und nur für die Adresse, von der die Meldung kommt. Ein neuer Schlüssel macht den alten ungültig. | – | – |
+
 ### Zertifikat und Privater Schlüssel
 
 | Feld (wie in der Oberfläche) | Wofür / was passiert | Vorgabe | Werte / Bereich |
@@ -269,6 +280,14 @@ Holt Zertifikat und Schlüssel regelmäßig von einer Windows- oder Samba-Freiga
 | Passwort | Wird nie angezeigt. Leer lassen = altes behalten. | leer | bis 256 Zeichen |
 | Domäne/Arbeitsgruppe (optional) | Nur wenn der Server sie verlangt. | leer | Text |
 | Prüfen alle | Abstand zwischen zwei Abrufen. | 15 min | 5 / 15 / 30 / 60 min, 6 h, 24 h |
+
+### OPNsense-Oberfläche
+
+Nur auf der OPNsense mit dem Plugin. Das Zertifikat dieser Seite gilt dann auch für die Weboberfläche der OPNsense, und der Browser warnt nicht mehr. Die Karte nennt die Adressen, über die das klappt: Namen der OPNsense, die im Zertifikat stehen. Fehlt der Name, unter **System → Einstellungen → Verwaltung** bei „Alternative Hostnamen“ eintragen; im Heimnetz muss er auf die Firewall zeigen. Über die IP-Adresse warnt der Browser weiter.
+
+| Feld (wie in der Oberfläche) | Wofür / was passiert | Vorgabe | Werte / Bereich |
+|---|---|---|---|
+| Zertifikat auch für die OPNsense-Oberfläche | An: Rhiza trägt Zertifikat und Schlüssel in den Zertifikatsspeicher ein (Eintrag „Rhiza: Weboberfläche (automatisch)“), wählt ihn für die Weboberfläche aus und startet nur diese neu. DNS und Internet laufen weiter. Jede Erneuerung folgt binnen einer Minute im selben Eintrag. Vorher prüft Rhiza Kette, Schlüssel, Ablauf und Namen, nachher, ob die Oberfläche antwortet; sonst kommt das alte Zertifikat von selbst zurück. Wählst du in der OPNsense selbst ein anderes, lässt Rhiza es so. Aus: Das frühere Zertifikat wird wieder eingestellt und Rhizas Eintrag gelöscht, außer etwas anderes benutzt ihn. | aus | an / aus |
 
 ### Apple-Profil (Dialog)
 
@@ -506,6 +525,17 @@ Fehler in Feldern, die bei der gewählten Art ruhen, verhindern das Speichern ni
 | Server testen | Fragt jeden Server direkt, zeigt Zeit und Antwort. Schreibt nicht in den Cache. | – | – |
 | Über Rhiza abfragen | Fragt wie ein Gerät durch alle Schritte und nennt, welcher Schritt geantwortet hat. | – | – |
 | Anwenden | Speichert die Felder. | – | – |
+
+### Root-Server
+
+Nur bei „Ab Root“. Oben der Schalter, ob Rhiza die Root-Liste als Kopie hält oder die Root-Server fragt. Die Tabelle darunter zeigt, wie schnell die 13 Root-Server gerade antworten – gemessen von dem Rechner, auf dem Rhiza läuft, je eine Frage. „Antwort nicht echt“ heißt: Es hat jemand anderes geantwortet, Port 53 wird wohl abgefangen.
+
+| Feld (wie in der Oberfläche) | Wofür / was passiert | Vorgabe | Werte / Bereich |
+|---|---|---|---|
+| Root-Liste lokal halten | Rhiza holt die Liste aller Endungen (.de, .com …), prüft Signatur und Prüfsumme und schlägt dann selbst nach, statt Root zu fragen. Läuft weiter, wenn Root nicht erreichbar ist; Tippfehler bei der Endung bleiben im Haus. Selbsttest und Start fragen Root weiterhin. | aus | an, aus |
+| Neu holen | Wie oft die Liste neu geholt wird. Klappt es nicht, versucht Rhiza es alle 30 Minuten wieder; die alte Kopie gilt so lange weiter, höchstens 7 Tage ab dem Holen. Danach fragt Rhiza wieder Root. | jeden Tag | alle 6 Stunden – alle 6 Tage |
+| Jetzt holen | Holt und prüft die Liste sofort (dauert einige Sekunden, DNS läuft weiter). | – | – |
+| Neu messen | Fragt alle 13 Root-Server noch einmal. | – | – |
 
 ## Einstellungen: Weltkarte
 
