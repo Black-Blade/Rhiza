@@ -33,6 +33,7 @@ import urllib.parse
 import urllib.request
 
 from . import BUILD, __version__
+from .httpsafe import urlopen
 
 log = logging.getLogger("rhiza.update")
 
@@ -88,7 +89,7 @@ def fetch(url: str, token: str, limit: int, timeout: float = 20.0) -> bytes:
     if token:
         req.add_header("PRIVATE-TOKEN", token)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:     # noqa: S310 – Schema oben geprüft
+        with urlopen(req, timeout=timeout) as r:     # Token bleibt bei Umleitungen hier
             data = r.read(limit + 1)
     except urllib.error.HTTPError as e:
         why = {401: "Token ungültig oder abgelaufen", 403: "Token darf das Repo nicht lesen (read_repository, Rolle Reporter)",

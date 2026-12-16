@@ -301,6 +301,7 @@ Für Handy/Tablet ohne OPNsense-Anmeldung oder für Hausautomation:
 3. Im Browser `http://192.0.2.1:8053/` öffnen und anmelden.
 
 Ohne Passwort wäre die Oberfläche für jeden aus den erlaubten Netzen offen – darum immer zuerst Schritt 1.
+Ohne Passwort antwortet sie außerdem nur über die IP-Adresse oder einen Namen aus dem Heimnetz, und Updates lassen sich nicht hochladen.
 
 ## 1.2 Debian / Ubuntu (nativ, systemd)
 

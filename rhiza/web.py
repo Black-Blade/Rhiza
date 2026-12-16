@@ -2,7 +2,7 @@
 OPNsense nicht). Für API und Oberfläche; DoH (rhiza/doh.py) nutzt read_request/write_response und h2 für HTTP/2.
 
 Bewusst knapp: Keep-Alive, Content-Length (kein chunked Upload), Grenzen für Kopf (16 KB)
-und Rumpf (1 MB), Leerlauf-Timeout. Der Handler bekommt ein Request und liefert ein Response.
+und Rumpf (4 MB), Leerlauf-Timeout. Der Handler bekommt ein Request und liefert ein Response.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import urllib.parse
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -169,20 +170,31 @@ class HttpServer:
         await write_response(writer, resp, keep)
 
 
+async def _line(reader) -> bytes | None:
+    """Eine Zeile – None, wenn sie länger ist als der Lesepuffer (readline wirft dann ValueError)."""
+    try:
+        return await asyncio.wait_for(reader.readline(), IDLE)
+    except ValueError:
+        return None
+
+
 async def read_request(reader, peer, max_body: int = MAX_BODY):
     """Eine HTTP/1.1-Anfrage lesen -> (Request | Response bei Fehler | None am Ende, keep-alive)."""
-    line = await asyncio.wait_for(reader.readline(), IDLE)
+    line = await _line(reader)
+    if line is None:
+        return _err(431, "bad_request", "Request line too large"), False
     if not line:
         return None, False
     try:
         method, target, version = line.decode("latin-1").strip().split(" ", 2)
+        parts = urllib.parse.urlsplit(target)
     except ValueError:
         return _err(400, "bad_request", "Malformed request line"), False
     headers, size = {}, len(line)
     while True:
-        h = await asyncio.wait_for(reader.readline(), IDLE)
-        size += len(h)
-        if size > MAX_HEAD:
+        h = await _line(reader)
+        size += len(h or b"")
+        if h is None or size > MAX_HEAD:
             return _err(431, "bad_request", "Header too large"), False
         if h in (b"\r\n", b"\n", b""):
             break
@@ -190,11 +202,13 @@ async def read_request(reader, peer, max_body: int = MAX_BODY):
         headers[k.strip().lower()] = v.strip()
     if "chunked" in headers.get("transfer-encoding", "").lower():
         return _err(501, "not_implemented", "Chunked upload not supported"), False
-    length = int(headers.get("content-length") or 0)
+    raw = headers.get("content-length") or "0"
+    if not re.fullmatch(r"[0-9]+", raw):                # int() nähme auch „-5“, „+5“ und „1_0“
+        return _err(400, "bad_request", "Invalid Content-Length"), False
+    length = int(raw) if len(raw) < 16 else max_body + 1
     if length > max_body:
         return _err(413, "bad_request", "Body too large"), False
     body = await asyncio.wait_for(reader.readexactly(length), IDLE) if length else b""
-    parts = urllib.parse.urlsplit(target)
     query = {k: v[-1] for k, v in urllib.parse.parse_qs(parts.query, keep_blank_values=True).items()}
     conn = headers.get("connection", "").lower()
     keep = (conn != "close") if version == "HTTP/1.1" else (conn == "keep-alive")

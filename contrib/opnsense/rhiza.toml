@@ -57,9 +57,10 @@ query_log      = "/var/db/rhiza/queries.db"
 query_log_days = 30
 
 [api]
-# Oberfläche + Pi-hole-API: http://192.168.5.1:8053/
-# Passwort setzen:  env PYTHONPATH=/usr/local/rhiza python3.13 -m rhiza passwd --write /usr/local/etc/rhiza.toml
-api_listen = ["192.168.5.1:8053"]
+# Oberfläche + Pi-hole-API. Aus, bis ein Passwort gesetzt ist – ohne Passwort kann jeder aus „allow“ alles ändern:
+#   1. env PYTHONPATH=/usr/local/rhiza python3.13 -m rhiza passwd --write /usr/local/etc/rhiza.toml
+#   2. hier eintragen: api_listen = ["192.0.2.1:8053"]   (LAN-Adresse der Firewall), dann service rhiza restart
+api_listen = []
 # api_password_hash = ""
 api_session_timeout = 1800
 

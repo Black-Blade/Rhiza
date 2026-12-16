@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -27,6 +28,7 @@ import os
 import re
 import secrets
 import time
+import urllib.parse
 from dataclasses import dataclass
 
 import dns.exception
@@ -65,6 +67,7 @@ VIEW_PATHS = {"/api/rhiza/geo", "/api/rhiza/globe"}
 PBKDF2_ROUNDS = 200_000
 OPNSENSE_CORE = "/usr/local/opnsense/version/core"   # da = OPNsense (Plugin-Oberfläche über den Unix-Socket)
 LOGIN_FAILS_PER_MIN = 5
+LOCAL_SUFFIXES = {"localhost", "localdomain", "home.arpa", "internal", "lan", "local", "home"}   # gibt es im Internet nicht
 TYPES = ["A", "AAAA", "ANY", "SRV", "SOA", "PTR", "TXT", "NAPTR", "MX", "DS", "RRSIG", "DNSKEY", "NS",
          "SVCB", "HTTPS"]
 PIHOLE_STATUS = ["UNKNOWN", "GRAVITY", "FORWARDED", "CACHE", "REGEX", "DENYLIST", "EXTERNAL_BLOCKED_IP",
@@ -266,6 +269,10 @@ class Api:
             return self._error(405 if known else 404, "not_found" if not known else "method_not_allowed",
                                "Not found" if not known else "Method not allowed", path, t0)
         req.view = False
+        why = self._foreign(req)
+        if why:
+            log.warning("API %s %s von %s abgelehnt: %s", req.method, path, req.client, why)
+            return self._error(403, "forbidden", "Forbidden", why, t0)
         if (req.method, path) not in self.public and req.client != LOCAL and \
                 self._session(req, require_csrf=True) is None and not self._view_ok(req, path):
             if req.method != "GET":                   # Änderung ohne gültige Sitzung – sonst unsichtbar
@@ -286,6 +293,37 @@ class Api:
         data["took"] = round(time.perf_counter() - t0, 6)
         return Response.json(data, status, headers)
 
+    def _foreign(self, req: Request) -> str | None:
+        """Ohne Passwort gibt es keine Sitzung, die eine fremde Webseite im Browser eines Geräts aus dem Netz aufhält –
+        dann prüft Rhiza, woher die Anfrage kommt. -> Grund der Ablehnung oder None. Mit Passwort schützt die Sitzung."""
+        if req.client == LOCAL or self.cfg.api_password_hash:
+            return None
+        host = req.headers.get("host", "").lower()
+        if host and not self._own_host(host):         # fremder Name, der auf Rhiza zeigt (DNS-Rebinding)
+            return "Ohne Passwort nur über die IP-Adresse oder einen Namen aus dem Heimnetz – oder erst ein Passwort setzen"
+        if req.method in ("GET", "HEAD"):             # lesen kann eine fremde Seite die Antwort nicht (kein CORS)
+            return None
+        origin = req.headers.get("origin")
+        site = req.headers.get("sec-fetch-site", "same-origin")
+        if site not in ("same-origin", "none") or (
+                origin is not None and origin.lower() not in (f"http://{host}", f"https://{host}")):
+            return "Änderung von einer fremden Webseite – ohne Passwort abgelehnt"
+        return None
+
+    def _own_host(self, host: str) -> bool:
+        """Host-Kopf: IP-Adresse, Name ohne Punkt, Endung nur fürs Heimnetz. Nicht private_domains:
+        die sind vom Rebind-Schutz ausgenommen, also genau die Namen, die auf Rhiza zeigen könnten."""
+        try:
+            name = (urllib.parse.urlsplit("//" + host).hostname or "").rstrip(".")
+        except ValueError:
+            return False
+        try:
+            ipaddress.ip_address(name)
+            return True
+        except ValueError:
+            pass
+        return bool(name) and ("." not in name or any(name.endswith("." + d) for d in LOCAL_SUFFIXES))
+
     def _view_ok(self, req: Request, path: str) -> bool:
         """Lese-Schlüssel (Einbetten, z. B. IP-Symcon): nur GET auf VIEW_PATHS, nur wenn eingeschaltet."""
         key = req.headers.get("x-rhiza-view", "")
@@ -293,7 +331,7 @@ class Api:
         if not key or req.method != "GET" or path not in VIEW_PATHS or st is None:
             return False
         e = st.embed()
-        if not (e["enabled"] and e["key"] and hmac.compare_digest(key, e["key"])):
+        if not (e["enabled"] and e["key"] and hmac.compare_digest(key.encode(), e["key"].encode())):
             return False
         req.view = True
         return True
@@ -358,7 +396,7 @@ class Api:
         if sess is None:
             return None
         if from_cookie and require_csrf and req.method != "GET" and \
-                not hmac.compare_digest(req.headers.get("x-ftl-csrf", ""), sess.csrf):
+                not hmac.compare_digest(req.headers.get("x-ftl-csrf", "").encode(), sess.csrf.encode()):
             return None
         sess.expires = now + self.cfg.api_session_timeout
         return sess
@@ -379,6 +417,29 @@ class Api:
             return 401, self._session_obj(False, None, "session invalid" if sid else "no SID provided"), []
         return 200, self._session_obj(True, sess, None), []
 
+    async def _check_password(self, req: Request, pw: str) -> bool | None:
+        """Passwort prüfen mit Bremse je Absender -> True | False | None (gesperrt: 5 Fehlversuche in 1 min).
+        Der Versuch zählt schon VOR der Prüfung (die läuft im Thread) – sonst kämen gleichzeitige Versuche alle durch."""
+        now = self.clock()
+        fails = [t for t in self._fails.get(req.client, []) if now - t < 60]
+        self._fails[req.client] = fails
+        if len(fails) >= LOGIN_FAILS_PER_MIN:
+            log.warning("API: Anmeldung von %s gesperrt nach Fehlversuchen (%d in 1 min)", req.client, len(fails))
+            return None
+        fails.append(now)
+        ok = await asyncio.to_thread(verify_password, pw, self.cfg.api_password_hash)
+        if ok:                                        # richtig: zählt nicht (die Liste kann inzwischen eine neue sein)
+            with contextlib.suppress(ValueError):
+                self._fails[req.client].remove(now)
+        return ok
+
+    async def _need_password(self, req: Request, pw, wrong: str) -> None:
+        ok = await self._check_password(req, str(pw or ""))
+        if ok is None:
+            raise ValueError("Zu viele falsche Passwörter – bitte eine Minute warten")
+        if not ok:
+            raise ValueError(wrong)
+
     async def post_auth(self, req):
         if not self.cfg.api_password_hash:
             return 200, self._session_obj(True, None, "no password set"), []
@@ -389,19 +450,14 @@ class Api:
         pw = body.get("password") if isinstance(body, dict) else None
         if not isinstance(pw, str):
             raise ValueError("No password found in JSON payload")
-        now = self.clock()
-        fails = [t for t in self._fails.get(req.client, []) if now - t < 60]
-        self._fails[req.client] = fails
-        if len(fails) >= LOGIN_FAILS_PER_MIN:
-            log.warning("API: Anmeldung von %s gesperrt nach Fehlversuchen (%d in 1 min)", req.client, len(fails))
+        ok = await self._check_password(req, pw)
+        if ok is None:
             return 429, {"error": {"key": "too_many_requests", "message": "Too many requests",
                                    "hint": "login rate limit"}}, []
-        ok = await asyncio.to_thread(verify_password, pw, self.cfg.api_password_hash)
         if not ok:
-            fails.append(now)
             return 401, self._session_obj(False, None, "password incorrect"), []
         sess = Session(secrets.token_urlsafe(18), secrets.token_urlsafe(18), req.client,
-                       now + self.cfg.api_session_timeout)
+                       self.clock() + self.cfg.api_session_timeout)
         self.sessions[sess.sid] = sess
         cookie = f"sid={sess.sid}; SameSite=Strict; Path=/; Max-Age={self.cfg.api_session_timeout}; HttpOnly"
         return 200, self._session_obj(True, sess, "correct password"), [("Set-Cookie", cookie)]
@@ -885,10 +941,11 @@ class Api:
     # ------------------------------------------------------------- Update (update.py)
     async def _confirm(self, req, body: dict, what: str) -> None:
         """Code-Quelle ändern / Archiv einspielen: über die OPNsense (Socket) schon angemeldet, sonst Passwort nötig."""
-        if req.client == LOCAL or not self.cfg.api_password_hash:
+        if req.client == LOCAL:
             return
-        if not await asyncio.to_thread(verify_password, str(body.get("password") or ""), self.cfg.api_password_hash):
-            raise ValueError(f"{what}: Passwort der Oberfläche zur Bestätigung eingeben")
+        if not self.cfg.api_password_hash:            # das ist fremder Code mit den Rechten des Dienstes – nie ohne Anmeldung
+            raise ValueError(f"{what}: erst ein Passwort für die Oberfläche setzen (Einstellungen)")
+        await self._need_password(req, body.get("password"), f"{what}: Passwort der Oberfläche zur Bestätigung eingeben")
 
     def _updater(self):
         u = getattr(self.srv, "updater", None)
@@ -971,9 +1028,8 @@ class Api:
         new = str(body.get("new") or "")
         if len(new) < 8:
             raise ValueError("Neues Passwort: mindestens 8 Zeichen")
-        if self.cfg.api_password_hash and not await asyncio.to_thread(
-                verify_password, str(body.get("current") or ""), self.cfg.api_password_hash):
-            raise ValueError("Bisheriges Passwort stimmt nicht")
+        if self.cfg.api_password_hash:
+            await self._need_password(req, body.get("current"), "Bisheriges Passwort stimmt nicht")
         h = await asyncio.to_thread(hash_password, new)
         st.set_config_overrides(dict(st.config_overrides(), api_password_hash=h))
         self.cfg.api_password_hash = h

@@ -18,6 +18,8 @@ import time
 import urllib.error
 import urllib.request
 
+from .httpsafe import urlopen
+
 log = logging.getLogger("rhiza.notify")
 
 # Ereignis -> (Titel, Priorität, Beschreibung für die Oberfläche, Standard an?)
@@ -130,7 +132,7 @@ def post(cfg: dict, title: str, message: str, priority: int = 5) -> tuple[bool, 
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "X-Gotify-Key": cfg.get("token") or ""})
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             return (200 <= r.status < 300), None if 200 <= r.status < 300 else f"HTTP {r.status}"
     except urllib.error.HTTPError as e:
         return False, f"HTTP {e.code}" + (" – App-Token falsch?" if e.code in (401, 403) else "")

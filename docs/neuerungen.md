@@ -3,6 +3,19 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
+## 16.12.2026 · Version 0.1.375
+
+- **Sicherheit: Anmelde-Bremse gilt auch für gleichzeitige Versuche.** Bisher zählte ein Fehlversuch erst nach der Prüfung,
+  viele Versuche auf einmal kamen deshalb alle durch. Jetzt sind es höchstens 5 je Minute und Absender, auch beim
+  Ändern des Passworts und beim Bestätigen eines Updates.
+- **Sicherheit: ohne Passwort keine Befehle von fremden Webseiten.** Wer Rhiza ohne Passwort betreibt, erreicht die
+  Oberfläche nur noch über die IP-Adresse oder einen Namen aus dem Heimnetz (z. B. `rhiza`, `rhiza.home.arpa`).
+  Archiv hochladen und Update-Quelle ändern verlangen immer ein Passwort (oder die Anmeldung der OPNsense).
+  Die Vorlage für die Handinstallation öffnet die Oberfläche nicht mehr von selbst.
+- **Sicherheit: Token bleiben auf ihrem Server.** Leitet der Update- oder Gotify-Server auf einen anderen Server um, geht
+  der Token nicht mehr mit. Umleitungen von https auf http werden abgelehnt.
+- **Behoben:** Kaputte Anfragen (falsche Längenangabe, überlange Zeilen) bekommen eine saubere Fehlermeldung.
+
 ## 15.12.2026 · Version 0.1.352–0.1.365
 
 - **Übersicht: Diagramm verschieben und zoomen.** Ziehen oder die Leiste darunter verschiebt die Zeit, das Mausrad zoomt an der

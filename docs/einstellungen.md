@@ -926,8 +926,8 @@ Die Übersicht liest nur die Statistik, nicht das Protokoll.
 
 | Feld (wie in der Oberfläche) | Wofür / was passiert | Vorgabe | Werte / Bereich |
 |---|---|---|---|
-| Bisheriges Passwort | Nur nötig, wenn schon eins gesetzt ist. Ohne Passwort kann jeder aus den erlaubten Netzen alles ändern. | – | – |
-| Neues Passwort (mind. 8 Zeichen) | Wird als PBKDF2-Hash gespeichert. Gilt ab der nächsten Anmeldung. 5 Fehlversuche je Minute und IP, dann gesperrt. | – | ab 8 Zeichen |
+| Bisheriges Passwort | Nur nötig, wenn schon eins gesetzt ist. Ohne Passwort kann jeder aus den erlaubten Netzen alles ändern, außer der Update-Quelle und „Archiv hochladen“. | – | – |
+| Neues Passwort (mind. 8 Zeichen) | Wird als PBKDF2-Hash gespeichert. Gilt ab der nächsten Anmeldung. 5 Fehlversuche je Minute und IP, dann gesperrt (auch gleichzeitige, auch beim Ändern). | – | ab 8 Zeichen |
 | Wiederholen | Zur Kontrolle. | – | – |
 
 ### Antwort bei Sperre
