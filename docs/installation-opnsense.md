@@ -231,6 +231,9 @@ täglich, ob es einen neueren Stand gibt (Punkt am Menü „Update“, Gotify-Er
 Knopfdruck ein: Archiv laden, sha256 prüfen, `install.sh` als eigenen Prozess starten (Log `/var/log/rhiza-update.log`).
 Die letzten 3 Archive bleiben liegen und lassen sich wieder einspielen. Ohne Repo-Zugang: „Archiv hochladen“.
 
+**Von GitHub:** „Source code (zip)“ der neuesten Version laden und unter „Archiv hochladen“ einspielen, ohne es auszupacken (ab 0.1.443;
+von einer älteren Version aus einmal wie die Installation).
+
 Von Hand geht es wie die Installation (`sh rollout.sh root@…`, oder neue `rhiza.tar.gz` + `install.sh`).
 Konfiguration und Einstellungen bleiben, Rhiza wird neu gestartet.
 

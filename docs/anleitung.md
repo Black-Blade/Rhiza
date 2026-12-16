@@ -434,6 +434,16 @@ eingerichtet) eine Gotify-Meldung. „Einspielen“ lädt das Archiv, prüft die
 eigenen Prozess; danach meldet Rhiza „Update eingespielt“. Die letzten 3 Archive bleiben liegen und lassen sich
 wieder einspielen (zurück auf eine ältere Version). Ohne Repo-Zugang: **„Archiv hochladen“** (bis 6 MB).
 
+**Update von GitHub** (OPNsense, ab 0.1.443):
+
+1. <https://github.com/Black-Blade/Rhiza/releases> öffnen, bei der neuesten Version unter „Assets“ auf **Source code (zip)** klicken.
+   Nicht auspacken. Hat Safari das schon getan: den Ordner mit Rechtsklick → „komprimieren“ wieder zu einem ZIP machen, das geht auch.
+2. In Rhiza **Update** → „Archiv hochladen“ → Datei wählen → **Hochladen und einspielen**.
+3. Rhiza startet neu, DNS ist dabei ein paar Sekunden weg. Danach steht oben auf der Seite die neue Version.
+
+Ältere Versionen nehmen die Downloads von GitHub noch nicht an. Dort einmal wie bei der Installation vorgehen (1.1), danach klappt es
+in der Oberfläche. Neue Versionen von GitHub meldet Rhiza nicht von selbst, „Jetzt prüfen“ kennt nur eine eingetragene GitLab-Quelle.
+
 Quelle ändern und Hochladen verlangen das Passwort der Oberfläche. In der OPNsense genügt deren Anmeldung mit dem Recht
 „Services: Rhiza DNS“, das damit so viel wert ist wie root (siehe 1.1, „Wer Rhiza in der OPNsense bedienen darf“).
 Einspielen per Knopf geht nur auf der OPNsense; Debian/Ubuntu und Docker zeigen nur an, dass es etwas Neues gibt –

@@ -2856,7 +2856,7 @@ async function updateCard() {
   const tok = el("input", { type: "password", autocomplete: "off", "aria-label": "Token" });
   const pw = el("input", { type: "password", autocomplete: "current-password", "aria-label": "Passwort zur Bestätigung", placeholder: "nur beim Ändern der Quelle oder Hochladen" });
   const force = el("input", { type: "checkbox", class: "cfg-sw", "aria-label": "auch ältere oder gleiche Version einspielen" });
-  const file = el("input", { type: "file", accept: ".tar.gz,.tgz,application/gzip", "aria-label": "Archiv rhiza-….tar.gz" });
+  const file = el("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", "aria-label": "Archiv (.zip oder .tar.gz)" });
   url.value = u.url; branch.value = u.branch;
   const body = (b) => Object.assign(b, EMBED ? {} : { password: pw.value });
   const poll = () => {
@@ -2913,7 +2913,7 @@ async function updateCard() {
       res, logv,
       u.archives.length ? el("h3", { class: "up-h3", text: "Gespeicherte Archive (zurück)" }) : null, arch,
       el("h3", { class: "up-h3", text: "Archiv hochladen" }),
-      el("p", { class: "note", text: "Für Installationen ohne Zugriff aufs Repo: rhiza-….tar.gz (mit contrib/pack.sh gebaut, enthält rhiza/VERSION). Höchstens 6 MB." }),
+      el("p", { class: "note", text: "Download von GitHub („Source code“ als zip oder tar.gz) oder selbst gebautes rhiza-….tar.gz. Höchstens 6 MB." }),
       el("div", { class: "form-row" }, file, el("button", { type: "button", class: "btn", text: "Hochladen und einspielen", disabled: !u.can_install || !!u.pending,
         onclick: async () => {
           const f = file.files[0];

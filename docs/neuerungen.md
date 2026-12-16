@@ -3,8 +3,10 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375–0.1.439
+## 16.12.2026 · Version 0.1.375–0.1.443
 
+- **Update mit dem Download von GitHub:** „Archiv hochladen“ nimmt jetzt auch „Source code“ (zip oder tar.gz) von der Release-Seite.
+  Bisher ging das nur mit selbst gebauten Archiven. Geprüft wird genauso streng.
 - **Archiv hochladen** (Update) nimmt jetzt Dateien bis 6 MB an, vorher etwa 3 MB. Ist eine Datei zu groß, sagt die Seite das gleich.
 - **Behoben:** Wurde Rhiza genau während einer Zertifikat-Umstellung von 0.1.417–0.1.426 aktualisiert, blieb die neue Version an der
   alten Notiz hängen („KeyError: 'until'“ unter Empfang). Jetzt versteht sie diese und bringt die Umstellung zu Ende.

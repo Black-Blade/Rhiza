@@ -1024,7 +1024,7 @@ Prüft beim Start (nach 1 Minute) und danach alle 24 h, ob es einen neuen Stand 
 | Jetzt prüfen | Fragt die Quelle sofort. | – | – |
 | einspielen | Lädt das Archiv, prüft SHA-256 und Größe, spielt es ein; Rhiza startet dabei neu. Das Ergebnis kommt als Meldung. | – | – |
 | Gespeicherte Archive (zurück) | Die letzten 3 Archive; zurück = einspielen mit „Auch ältere …“. | – | – |
-| Archiv hochladen | Archiv vom eigenen Rechner einspielen („Hochladen und einspielen“). Das Programm darin läuft auf der OPNsense als root: nur Archive aus sicherer Quelle, und das Recht „Services: Rhiza DNS“ nur für Leute, denen du die ganze Firewall anvertraust. | – | bis 6 MB |
+| Archiv hochladen | Archiv vom eigenen Rechner einspielen („Hochladen und einspielen“). Nimmt den Download von GitHub („Source code“ als zip oder tar.gz) und selbst gebaute rhiza-….tar.gz. Das Programm darin läuft auf der OPNsense als root: nur Archive aus sicherer Quelle, und das Recht „Services: Rhiza DNS“ nur für Leute, denen du die ganze Firewall anvertraust. | – | bis 6 MB |
 
 ## Konfigurationsdatei rhiza.toml
 

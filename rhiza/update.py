@@ -11,6 +11,9 @@ Prozess starten (`daemon -f`, überlebt den Neustart von Rhiza), Ausgabe in /var
 gestartete Rhiza findet `pending.json` und meldet „Update eingespielt: …“; endet install.sh, ohne dass die neue
 Version läuft, meldet der alte „Update fehlgeschlagen: …“ (Log-Zeilen → Gotify-Ereignis „update“).
 Die letzten 3 Archive bleiben liegen (wieder einspielen = zurück).
+
+Hochladen nimmt neben den eigenen Archiven auch die Downloads von GitHub („Source code“ als zip oder tar.gz): dort steckt alles
+in einem Ordner `Rhiza-<Version>/`. `unify()` macht daraus ein gewöhnliches Archiv, danach gilt für alle dieselbe Prüfung.
 """
 
 from __future__ import annotations
@@ -25,12 +28,15 @@ import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+import zlib
 
 from . import BUILD, __version__
 from .httpsafe import urlopen
@@ -42,6 +48,7 @@ CHANNELS = {"stable": "stabil", "beta": "beta"}
 DEFAULTS = {"channel": "stable", "url": "", "branch": "main", "token": "", "notified": ""}
 CHANNELS_FILE = "dist/channels.json"
 MAX_ARCHIVE = 50 * 1024 * 1024
+MAX_UNPACKED = 200 * 1024 * 1024
 MAX_CHANNELS = 64 * 1024
 KEEP = 3
 LOG_FILE = "/var/log/rhiza-update.log"
@@ -122,15 +129,68 @@ def check_channels(raw: bytes) -> dict:
     return out
 
 
+def _safe(name: str, plain: bool) -> None:
+    if name.startswith(("/", "\\")) or ".." in name.split("/") or "\\" in name:
+        raise ValueError(f"Archiv: unzulässiger Pfad {name!r}")
+    if not plain:
+        raise ValueError(f"Archiv: {name!r} ist weder Datei noch Ordner (Links sind nicht erlaubt)")
+
+
 def _safe_members(tf: tarfile.TarFile) -> list[tarfile.TarInfo]:
-    ms = tf.getmembers()
-    for m in ms:
-        n = m.name
-        if n.startswith(("/", "\\")) or ".." in n.split("/") or "\\" in n:
-            raise ValueError(f"Archiv: unzulässiger Pfad {n!r}")
-        if not (m.isfile() or m.isdir()):
-            raise ValueError(f"Archiv: {n!r} ist weder Datei noch Ordner (Links sind nicht erlaubt)")
+    ms, size = [], 0
+    for m in tf:
+        _safe(m.name, m.isfile() or m.isdir())
+        size += m.size
+        if size > MAX_UNPACKED:
+            raise ValueError("Archiv zu groß")
+        ms.append(m)
     return ms
+
+
+def _zip_files(raw: bytes):
+    """(Name, Rechte, Inhalt) aller Dateien. Was macOS beim Packen dazulegt, zählt nicht."""
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        infos = [i for i in z.infolist() if not i.filename.startswith("__MACOSX/") and not i.filename.endswith("/.DS_Store")]
+        if sum(i.file_size for i in infos) > MAX_UNPACKED:
+            raise ValueError("Archiv zu groß")
+        for i in infos:
+            mode = i.external_attr >> 16
+            _safe(i.filename, i.is_dir() or stat.S_IFMT(mode) in (0, stat.S_IFREG))
+            if i.flag_bits & 1:
+                raise ValueError("Archiv ist mit einem Passwort geschützt")
+        for i in infos:
+            if not i.is_dir():
+                yield i.filename, i.external_attr >> 16, z.read(i)
+
+
+def _tar_files(raw: bytes):
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+        for m in _safe_members(tf):
+            if m.isfile():
+                yield m.name, m.mode, tf.extractfile(m).read()
+
+
+def unify(raw: bytes) -> bytes:
+    """Hochgeladenes (eigenes tar.gz, zip oder tar.gz von GitHub) -> tar.gz ohne den äußeren Ordner. Ein eigenes bleibt, wie es ist."""
+    if len(raw) > MAX_ARCHIVE:
+        raise ValueError("Archiv zu groß")
+    try:
+        files = list(_zip_files(raw) if raw[:2] == b"PK" else _tar_files(raw))
+    except (tarfile.TarError, zipfile.BadZipFile, zlib.error, NotImplementedError, OSError, EOFError):
+        raise ValueError("Archiv nicht lesbar (kein .tar.gz oder .zip?)") from None
+    tops = {n.split("/", 1)[0] for n, _, _ in files}
+    top = f"{tops.pop()}/" if len(tops) == 1 else ""
+    if not any(n == top + "install.sh" for n, _, _ in files):
+        top = ""                                                # kein Rhiza: die Prüfung danach sagt, was fehlt
+    if not top and raw[:2] != b"PK":
+        return raw
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz", compresslevel=6) as tf:
+        for name, mode, data in files:
+            ti = tarfile.TarInfo(name[len(top):])
+            ti.size, ti.mode, ti.mtime = len(data), 0o755 if mode & 0o100 else 0o644, int(time.time())
+            tf.addfile(ti, io.BytesIO(data))
+    return out.getvalue()
 
 
 def check_archive(raw: bytes) -> dict:
@@ -146,8 +206,8 @@ def check_archive(raw: bytes) -> dict:
                 raise ValueError("Archiv: es fehlt " + ", ".join(miss) + (" – mit contrib/pack.sh gebaut?" if "rhiza/VERSION" in miss else ""))
             f = tf.extractfile("rhiza/VERSION")
             d = json.loads(f.read(4096)) if f else None
-    except (tarfile.TarError, OSError, EOFError):
-        raise ValueError("Archiv nicht lesbar (kein .tar.gz?)") from None
+    except (tarfile.TarError, zlib.error, OSError, EOFError):
+        raise ValueError("Archiv nicht lesbar (kein .tar.gz oder .zip?)") from None
     except json.JSONDecodeError:
         raise ValueError("Archiv: rhiza/VERSION nicht lesbar") from None
     if not isinstance(d, dict) or not isinstance(d.get("version"), str):
@@ -363,6 +423,8 @@ class Updater:
                     raise ValueError("Kanal: stable oder beta")
                 raw, expect = self.download(channel)
                 source = source or f"Kanal {CHANNELS[channel]}"
+            else:
+                raw = unify(raw)
             build = check_archive(raw)
             if expect is not None and build["version"] != expect["version"]:
                 raise ValueError("Version im Archiv passt nicht zu channels.json")

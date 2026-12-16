@@ -13,6 +13,7 @@ import sys
 import tarfile
 import threading
 import urllib.parse
+import zipfile
 
 import pytest
 
@@ -97,6 +98,66 @@ def test_archiv_pruefen():
                      (make_archive(extra={"../raus": b"x"}), "unzulässiger Pfad"), (b"kein tar", "nicht lesbar")):
         with pytest.raises(ValueError, match=why):
             update.check_archive(raw)
+
+
+def make_zip(files: dict, link: str = "") -> bytes:
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, data in files.items():
+            zi = zipfile.ZipInfo(n)
+            zi.external_attr = (0o120777 if n == link else 0o100755 if n.endswith(".sh") else 0o100644) << 16
+            z.writestr(zi, data, zipfile.ZIP_DEFLATED)
+    return bio.getvalue()
+
+
+def contents(raw: bytes) -> dict:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+        return {m.name: (m.mode & 0o777, tf.extractfile(m).read()) for m in tf if m.isfile()}
+
+
+def test_download_von_github(tmp_path):
+    """GitHub packt alles in einen Ordner „Rhiza-<Version>/“ – zip wie tar.gz müssen dasselbe ergeben wie ein eigenes Archiv."""
+    ver = json.dumps({"version": "9.9.9", "commit": "abc1234", "date": "2026-12-16"}).encode()
+    files = {"install.sh": b"#!/bin/sh\n", "rhiza/__init__.py": b"", "rhiza/VERSION": ver, "docs/a b.md": "ä".encode()}
+    want = {n: (0o755 if n.endswith(".sh") else 0o644, d) for n, d in files.items()}
+    own = make_archive()
+    assert update.unify(own) is own                                                     # eigenes Archiv bleibt Byte für Byte
+    for top in ("Rhiza-9.9.9/", "Rhiza-main/", ""):
+        inner = {top + n: d for n, d in files.items()}
+        mac = dict(inner, **{"__MACOSX/" + top + "._install.sh": b"x", top + "docs/.DS_Store": b"x"})   # in macOS neu gepackt
+        for raw in (make_zip(inner), make_zip(mac)):
+            got = update.unify(raw)
+            assert contents(got) == want and update.check_archive(got)["version"] == "9.9.9"
+    bio = io.BytesIO()
+    with tarfile.open(fileobj=bio, mode="w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": "0" * 40}) as tf:
+        d = tarfile.TarInfo("Rhiza-9.9.9")
+        d.type, d.mode = tarfile.DIRTYPE, 0o775
+        tf.addfile(d)
+        for n, data in files.items():
+            ti = tarfile.TarInfo("Rhiza-9.9.9/" + n)
+            ti.size, ti.mode = len(data), 0o775 if n.endswith(".sh") else 0o664
+            tf.addfile(ti, io.BytesIO(data))
+    assert contents(update.unify(bio.getvalue())) == want
+    # genauso streng wie bisher
+    t = "Rhiza-9.9.9/"
+    for raw, why in ((make_zip({t + "install.sh": b"", t + "../../raus": b""}), "unzulässiger Pfad"),
+                     (make_zip({"/install.sh": b""}), "unzulässiger Pfad"),
+                     (make_zip({t + "install.sh": b"", t + "rhiza/boese": b"/etc/passwd"}, link=t + "rhiza/boese"), "Links"),
+                     (make_archive(link=True), "Links"), (b"PK kein zip", "nicht lesbar"), (b"quatsch", "nicht lesbar"),
+                     (own[:-40], "nicht lesbar"), (make_zip(files)[:-30], "nicht lesbar"),
+                     (make_zip({"gross": bytes(update.MAX_UNPACKED + 1)}), "zu groß")):
+        with pytest.raises(ValueError, match=why):
+            update.unify(raw)
+    with pytest.raises(ValueError, match="es fehlt install.sh"):                        # zip von etwas anderem
+        update.check_archive(update.unify(make_zip({"projekt/README.md": b"x"})))
+    # ganzer Weg: entpackt liegt install.sh oben, aufgehoben wird das umgebaute Archiv (Zurück geht damit genauso)
+    u = update.Updater(Settings(str(tmp_path / "s.db")), str(tmp_path / "upd"), plat="opnsense",
+                       launcher=lambda src, pid, logf: open(pid, "w").write("0"), log_file=str(tmp_path / "u.log"))
+    u.root = True
+    assert u.install(raw=make_zip({t + n: d for n, d in files.items()}), source="hochgeladen")["version"] == "9.9.9"
+    assert os.path.isfile(tmp_path / "upd" / "src" / "install.sh")
+    with open(tmp_path / "upd" / "archives" / "rhiza-9.9.9.tar.gz", "rb") as f:
+        assert contents(f.read()) == want
 
 
 def test_pruefen_und_einspielen(tmp_path, caplog):
