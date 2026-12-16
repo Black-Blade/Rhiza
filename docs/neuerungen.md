@@ -3,8 +3,11 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375–0.1.443
+## 16.12.2026 · Version 0.1.375–0.1.447
 
+- **Behoben:** Nach einem Update über die Oberfläche konnte nur noch root die Plugin-Dateien lesen. Läuft die OPNsense-Oberfläche
+  nicht als root, wären die Rhiza-Seiten danach nicht mehr erreichbar gewesen.
+- **Behoben:** Wurde dieselbe Version noch einmal eingespielt, meldete Rhiza „Update eingespielt“, bevor es fertig war.
 - **Update mit dem Download von GitHub:** „Archiv hochladen“ nimmt jetzt auch „Source code“ (zip oder tar.gz) von der Release-Seite.
   Bisher ging das nur mit selbst gebauten Archiven. Geprüft wird genauso streng.
 - **Archiv hochladen** (Update) nimmt jetzt Dateien bis 6 MB an, vorher etwa 3 MB. Ist eine Datei zu groß, sagt die Seite das gleich.

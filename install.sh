@@ -14,6 +14,7 @@
 # und Daten bleiben. Angefasst wird nur, was hier steht – bei Debian/Ubuntu und Docker zusätzlich, falls nötig, der
 # DNS-Stub von systemd-resolved (belegt sonst Port 53; wird gemeldet).
 set -eu
+umask 022                                       # aus Rhiza gestartet (Update) käme 027 mit: Plugin-Dateien wären nur für root lesbar
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 MODE=auto
@@ -134,6 +135,7 @@ install_debian() {
 	rm -rf /opt/rhiza/app.neu
 	mkdir -p /opt/rhiza/app.neu
 	cp -R "$SRC/rhiza" /opt/rhiza/app.neu/rhiza
+	chmod -R u=rwX,go=rX /opt/rhiza/app.neu      # der Dienst läuft als Benutzer rhiza
 	find /opt/rhiza/app.neu -name __pycache__ -type d -prune -exec rm -rf {} +
 	rm -rf /opt/rhiza/app.alt
 	[ -d /opt/rhiza/app ] && mv /opt/rhiza/app /opt/rhiza/app.alt

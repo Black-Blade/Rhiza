@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -160,6 +161,29 @@ def test_download_von_github(tmp_path):
         assert contents(f.read()) == want
 
 
+@pytest.mark.skipif(sys.platform != "darwin" and not sys.platform.startswith("freebsd"), reason="build.sh braucht BSD-sed")
+def test_plugin_dateien_fuer_alle_lesbar(tmp_path):
+    """Aus Rhiza gestartet kommt umask 027 mit – die OPNsense-Oberfläche läuft nicht überall als root und muss alles lesen können."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    (tmp_path / "plugins" / "Mk").mkdir(parents=True)
+    (tmp_path / "plugins" / "Mk" / "plugins.mk").write_text("")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "make").write_text("#!/bin/sh\nmkdir -p work/pkg\n")
+    (tmp_path / "bin" / "make").chmod(0o755)
+    env = dict(os.environ, PLUGINS=str(tmp_path / "plugins"), PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    subprocess.run(["sh", "-c", 'umask 027; exec sh "$0" "$1"', os.path.join(root, "contrib/os-rhiza/build.sh"), root], env=env, check=True,
+                   capture_output=True)
+    n = 0
+    for d, _, files in os.walk(tmp_path / "plugins" / "dns"):
+        assert os.stat(d).st_mode & 0o005 == 0o005, d
+        for f in files:
+            n += 1
+            assert os.stat(os.path.join(d, f)).st_mode & 0o004, f
+    assert n > 80
+    with open(os.path.join(root, "install.sh"), encoding="utf-8") as f:
+        assert re.search(r"^set -eu\numask 022\b", f.read(), re.M)
+
+
 def test_pruefen_und_einspielen(tmp_path, caplog):
     beta, stable = make_archive("9.9.9"), make_archive("9.9.8")
     gl = FakeGitlab({"dist/channels.json": channels(beta=("9.9.9", beta), stable=("9.9.8", stable)),
@@ -202,9 +226,12 @@ def test_pruefen_und_einspielen(tmp_path, caplog):
     with pytest.raises(ValueError, match="nicht neuer"):
         u.install(raw=make_archive(__version__), source="hochgeladen")
     u.install(raw=make_archive(__version__), force=True, source="hochgeladen")   # „trotzdem“ (zurück)
+    u._write_pending(dict(u.pending(), commit=None))
+    u.poll_pending()                                   # gleiche Version noch einmal: solange install.sh läuft, ist nichts fertig
+    assert u.result is None and u.pending()["by"] == os.getpid()
+    u._write_pending(dict(u.pending(), by=1))          # der neue Prozess läuft mit der Version -> eingespielt
+    u.poll_pending()
     started[-1][1].wait()
-    u._write_pending(dict(u.pending(), version=__version__, commit=None))
-    u.poll_pending()                                   # der neue Prozess läuft mit der Version -> eingespielt
     assert u.result["ok"] is True and any(r.message.startswith("Update eingespielt:") for r in caplog.records)
 
     # falsches Archiv im Repo -> nicht eingespielt

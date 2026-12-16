@@ -347,7 +347,8 @@ class Updater:
         p = self.pending()
         if not p:
             return
-        if p.get("version") == __version__ and p.get("commit") in (None, BUILD.get("commit")):
+        same = p.get("by") == os.getpid()            # noch der Prozess, der das Einspielen gestartet hat (gleiche Version noch einmal)
+        if not same and p.get("version") == __version__ and p.get("commit") in (None, BUILD.get("commit")):
             self.result = {"ok": True, "version": __version__, "from": p.get("from"), "at": self.clock(), "text": ""}
             log.info("Update eingespielt: %s (vorher %s)", __version__, p.get("from") or "?")
         elif not _alive(int(p.get("pid") or 0)) or self.clock() - float(p.get("started") or 0) > 1800:
@@ -434,7 +435,7 @@ class Updater:
             src = self._path("src")
             extract(raw, src)
             pend = {"version": build["version"], "commit": build.get("commit"), "from": __version__, "source": source,
-                    "started": self.clock(), "pid": None}
+                    "started": self.clock(), "pid": None, "by": os.getpid()}
             with open(self.log_file, "w", encoding="utf-8") as f:
                 f.write(f"Rhiza-Update {__version__} -> {build['version']} ({source}) {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             pidfile = self._path("install.pid")

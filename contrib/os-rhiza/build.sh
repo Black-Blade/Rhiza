@@ -10,6 +10,7 @@
 #   rhiza/          -> /usr/local/rhiza/rhiza
 #   rhiza/ui/...    -> /usr/local/opnsense/www/js/rhiza/   (= /ui/js/rhiza/ in der OPNsense-Oberfläche)
 set -eu
+umask 022                                       # sonst fehlen Leserechte, wenn die OPNsense-Oberfläche nicht als root läuft
 
 SRC="${1:?Pfad zum Rhiza-Repo}"
 PLUGINS="${PLUGINS:-/usr/plugins}"
@@ -35,6 +36,8 @@ sed -e "s|href=\"app.css\"|href=\"app.css?v=$V\"|" -e "s|src=\"app.js\"|src=\"ap
     -e "s|src=\"i18n.js\"|src=\"i18n.js?v=$V\"|" -e "s|src=\"en.js\"|src=\"en.js?v=$V\"|" "$W/embed.html" > "$W/embed.html.neu"
 mv "$W/embed.html.neu" "$W/embed.html"
 grep -q "app.js?v=$V" "$W/embed.html" || { echo "Versionskennung in embed.html fehlt" >&2; exit 1; }
+
+chmod -R u=rwX,go=rX "$D"                                    # egal, mit welchen Rechten das Archiv ausgepackt wurde
 
 cd "$D"
 make package PLUGIN_DEVEL=
