@@ -2913,11 +2913,15 @@ async function updateCard() {
       res, logv,
       u.archives.length ? el("h3", { class: "up-h3", text: "Gespeicherte Archive (zurück)" }) : null, arch,
       el("h3", { class: "up-h3", text: "Archiv hochladen" }),
-      el("p", { class: "note", text: "Für Installationen ohne Zugriff aufs Repo: rhiza-….tar.gz (mit contrib/pack.sh gebaut, enthält rhiza/VERSION)." }),
+      el("p", { class: "note", text: "Für Installationen ohne Zugriff aufs Repo: rhiza-….tar.gz (mit contrib/pack.sh gebaut, enthält rhiza/VERSION). Höchstens 6 MB." }),
       el("div", { class: "form-row" }, file, el("button", { type: "button", class: "btn", text: "Hochladen und einspielen", disabled: !u.can_install || !!u.pending,
         onclick: async () => {
           const f = file.files[0];
           if (!f) { say("Erst eine Datei wählen", true); return; }
+          if (f.size > u.max_upload) {          // vorher prüfen: lehnt der Server ab, sieht der Browser nur einen Abbruch
+            say(`Datei zu groß: ${(Math.ceil(f.size / 104857.6) / 10).toLocaleString(LOC)} MB, höchstens ${u.max_upload / 1048576} MB`, true);
+            return;
+          }
           if (!confirm(`${f.name} einspielen? Rhiza startet dabei neu.`)) return;
           const b = new Uint8Array(await f.arrayBuffer());
           let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));

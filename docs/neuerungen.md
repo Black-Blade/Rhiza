@@ -3,8 +3,9 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375–0.1.435
+## 16.12.2026 · Version 0.1.375–0.1.439
 
+- **Archiv hochladen** (Update) nimmt jetzt Dateien bis 6 MB an, vorher etwa 3 MB. Ist eine Datei zu groß, sagt die Seite das gleich.
 - **Behoben:** Wurde Rhiza genau während einer Zertifikat-Umstellung von 0.1.417–0.1.426 aktualisiert, blieb die neue Version an der
   alten Notiz hängen („KeyError: 'until'“ unter Empfang). Jetzt versteht sie diese und bringt die Umstellung zu Ende.
 - **Behoben: Zertifikat für die OPNsense-Oberfläche.** Brauchte die OPNsense zum Speichern länger als 60 Sekunden, vergaß Rhiza den

@@ -2,7 +2,7 @@
 OPNsense nicht). Für API und Oberfläche; DoH (rhiza/doh.py) nutzt read_request/write_response und h2 für HTTP/2.
 
 Bewusst knapp: Keep-Alive, Content-Length (kein chunked Upload), Grenzen für Kopf (16 KB)
-und Rumpf (4 MB), Leerlauf-Timeout. Der Handler bekommt ein Request und liefert ein Response.
+und Rumpf (4 MB, Archiv hochladen mehr), Leerlauf-Timeout. Der Handler bekommt ein Request und liefert ein Response.
 """
 
 from __future__ import annotations
@@ -19,7 +19,9 @@ from http import HTTPStatus
 log = logging.getLogger("rhiza.http")
 
 MAX_HEAD = 16 * 1024
-MAX_BODY = 4 * 1024 * 1024                  # Update: Archiv hochladen (base64)
+MAX_BODY = 4 * 1024 * 1024
+MAX_UPLOAD = 6 * 1024 * 1024                # Update: Archiv hochladen, Größe der Datei
+BIG = {"/api/rhiza/update/upload": MAX_UPLOAD * 4 // 3 + 64 * 1024}     # base64 macht ein Drittel mehr daraus; nur dieser Weg darf das
 IDLE = 15.0
 LOCAL = "@local"                            # Request.client bei Verbindungen über den Unix-Socket (nie eine IP)
 
@@ -164,7 +166,7 @@ class HttpServer:
             writer.close()
 
     async def _read(self, reader, peer):
-        return await read_request(reader, peer)
+        return await read_request(reader, peer, big=BIG)
 
     async def _write(self, writer, resp: Response, keep: bool) -> None:
         await write_response(writer, resp, keep)
@@ -178,7 +180,7 @@ async def _line(reader) -> bytes | None:
         return None
 
 
-async def read_request(reader, peer, max_body: int = MAX_BODY):
+async def read_request(reader, peer, max_body: int = MAX_BODY, big: dict | None = None):
     """Eine HTTP/1.1-Anfrage lesen -> (Request | Response bei Fehler | None am Ende, keep-alive)."""
     line = await _line(reader)
     if line is None:
@@ -205,10 +207,11 @@ async def read_request(reader, peer, max_body: int = MAX_BODY):
     raw = headers.get("content-length") or "0"
     if not re.fullmatch(r"[0-9]+", raw):                # int() nähme auch „-5“, „+5“ und „1_0“
         return _err(400, "bad_request", "Invalid Content-Length"), False
+    max_body = (big or {}).get(parts.path, max_body) if method.upper() == "POST" else max_body
     length = int(raw) if len(raw) < 16 else max_body + 1
     if length > max_body:
         return _err(413, "bad_request", "Body too large"), False
-    body = await asyncio.wait_for(reader.readexactly(length), IDLE) if length else b""
+    body = await asyncio.wait_for(reader.readexactly(length), IDLE if length <= MAX_BODY else 4 * IDLE) if length else b""
     query = {k: v[-1] for k, v in urllib.parse.parse_qs(parts.query, keep_blank_values=True).items()}
     conn = headers.get("connection", "").lower()
     keep = (conn != "close") if version == "HTTP/1.1" else (conn == "keep-alive")

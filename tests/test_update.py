@@ -18,6 +18,7 @@ import pytest
 
 from rhiza import __version__, update
 from rhiza.settings import Settings
+from rhiza.web import BIG, MAX_BODY, MAX_UPLOAD
 from tests.test_api import PW, PW_HASH, api_setup
 
 TOKEN = "glpat-AbCdEfGh123"
@@ -188,4 +189,17 @@ def test_api(tmp_path):
             assert st == 400 and "Passwort" in d["error"]["hint"]
             st, d, _ = await cl("POST", "/api/rhiza/update/upload", {"data": data, "password": PW}, h)
             assert st == 400 and ("prüfen" in d["error"]["hint"] or "root" in d["error"]["hint"])
+            # Größe: genau 6 MB kommen durch bis zum Prüfen, ein Byte mehr nicht; alles andere bleibt bei 4 MB
+            async def up(size, path="/api/rhiza/update/upload"):
+                return await cl("POST", path, {"data": base64.b64encode(bytes(size)).decode(), "name": "x" * 80, "force": True, "password": PW}, h)
+            assert (await cl("GET", "/api/rhiza/update", headers=h))[1]["max_upload"] == MAX_UPLOAD == 6 * 1024 * 1024
+            st, d, _ = await up(MAX_UPLOAD)
+            assert st == 400 and "groß" not in d["error"]["hint"]
+            st, d, _ = await up(MAX_UPLOAD + 1)
+            assert st == 400 and "Archiv zu groß" in d["error"]["hint"]
+            for path, size in (("/api/rhiza/update/upload", BIG["/api/rhiza/update/upload"] + 1), ("/api/rhiza/update", MAX_BODY + 1)):
+                r, w = await asyncio.open_connection("127.0.0.1", cl.port)
+                w.write(f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {size}\r\n\r\n".encode())
+                assert (await asyncio.wait_for(r.readline(), 5)).split()[1] == b"413"
+                w.close()
     asyncio.run(t())

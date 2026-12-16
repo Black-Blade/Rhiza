@@ -432,7 +432,7 @@ Bei der Regel aufpassen, dass „Umkehren“ beim Ziel gesetzt bleibt – sonst 
 ob es einen neueren Stand gibt – dann erscheint ein Punkt am Menü „Update“, ein Hinweis in der Übersicht und (wenn
 eingerichtet) eine Gotify-Meldung. „Einspielen“ lädt das Archiv, prüft die Prüfsumme und startet `install.sh` als
 eigenen Prozess; danach meldet Rhiza „Update eingespielt“. Die letzten 3 Archive bleiben liegen und lassen sich
-wieder einspielen (zurück auf eine ältere Version). Ohne Repo-Zugang: **„Archiv hochladen“**.
+wieder einspielen (zurück auf eine ältere Version). Ohne Repo-Zugang: **„Archiv hochladen“** (bis 6 MB).
 
 Quelle ändern und Hochladen verlangen das Passwort der Oberfläche. In der OPNsense genügt deren Anmeldung mit dem Recht
 „Services: Rhiza DNS“, das damit so viel wert ist wie root (siehe 1.1, „Wer Rhiza in der OPNsense bedienen darf“).

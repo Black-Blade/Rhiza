@@ -34,6 +34,7 @@ import urllib.request
 
 from . import BUILD, __version__
 from .httpsafe import urlopen
+from .web import MAX_UPLOAD
 
 log = logging.getLogger("rhiza.update")
 
@@ -412,7 +413,7 @@ class Updater:
         c = self.cfg()
         p = self.pending()
         running = bool(p and (_alive(int(p.get("pid") or 0)) or not p.get("pid")))
-        return {"installed": dict(BUILD), "platform": self.plat, "can_install": self.can_install,
+        return {"installed": dict(BUILD), "platform": self.plat, "can_install": self.can_install, "max_upload": MAX_UPLOAD,
                 "hint": None if self.can_install else HINTS.get(self.plat, "Einspielen braucht root und einen Datenordner"),
                 "channel": c["channel"], "channels": CHANNELS, "url": c["url"], "branch": c["branch"],
                 "token_set": bool(c["token"]), "checked": self.last["checked"], "error": self.last["error"],
@@ -428,6 +429,9 @@ class Updater:
 
 def decode_upload(data: str) -> bytes:
     try:
-        return base64.b64decode(data, validate=True)
+        raw = base64.b64decode(data, validate=True)
     except ValueError:
         raise ValueError("Datei nicht lesbar (base64)") from None
+    if len(raw) > MAX_UPLOAD:
+        raise ValueError("Archiv zu groß")
+    return raw
