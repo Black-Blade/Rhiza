@@ -7,7 +7,8 @@ denselben Eintrag –, wählt ihn für die Oberfläche aus und startet nur die W
   Vorher     Kette, Schlüssel passt, nicht abgelaufen; ein Name der OPNsense steht im Zertifikat; HTTPS ist an; Oberfläche antwortet
   Nachher    Verbindung zu 127.0.0.1: neues Zertifikat wird ausgeliefert und die Seite antwortet – sonst zurück auf das alte
   Notizzettel  <Datenordner>/webgui-undo.json (0600), solange eine Umstellung läuft: endet Rhiza mittendrin (Neustart,
-             Stromausfall), prüft der nächste Start und stellt nötigenfalls zurück
+             Stromausfall), prüft der nächste Start und stellt nötigenfalls zurück. Er verschwindet erst, wenn in der
+             config.xml nachgelesen ist, was wirklich gespeichert wurde – eine Fehlermeldung beim Speichern beweist nichts
   Hände weg  wählt jemand in der OPNsense ein anderes Zertifikat, lässt Rhiza es so; ein abgelehntes wird nicht neu versucht
   Aus        das frühere Zertifikat kommt zurück, Rhizas Eintrag verschwindet (außer etwas anderes benutzt ihn)
 
@@ -29,6 +30,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from . import tls
+from .xmlstore import run_writer
 
 log = logging.getLogger("rhiza.webguicert")
 
@@ -37,6 +39,7 @@ SCRIPT = "/usr/local/opnsense/scripts/OPNsense/Rhiza/webgui_cert.php"
 CONFIGCTL = "/usr/local/sbin/configctl"
 EVERY = 60.0                              # so oft nachsehen, ob es ein neues Zertifikat gibt
 WAIT = 40.0                               # so lange darf die Oberfläche nach dem Neustart brauchen
+SAVE = 60.0                               # so lange darf das Speichern in der OPNsense brauchen
 
 
 class Problem(Exception):
@@ -165,22 +168,15 @@ class WebguiCert:
         return [n for n in conf["names"] if any(tls._matches(n, h) for h in cert["hostnames"])]
 
     # ------------------------------------------------------------- nach draußen: Skript, Neustart, Nachsehen
-    async def _exec(self, args: list[str], data: bytes = b"", timeout: float = 60.0) -> bytes:
-        p = await asyncio.create_subprocess_exec(*args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.PIPE)
+    async def _exec(self, args: list[str], data: bytes = b"", until: bool = False) -> bytes:
         try:
-            out, err = await asyncio.wait_for(p.communicate(data), timeout)
-        except asyncio.TimeoutError:
-            p.kill()
-            await p.wait()
-            raise Problem(f"{os.path.basename(args[-1])}: keine Antwort nach {timeout:.0f} s") from None
-        if p.returncode != 0:
-            raise Problem((err or out).decode(errors="replace").strip()[-300:] or f"Exit {p.returncode}")
-        return out
+            return await asyncio.to_thread(run_writer, args, data, SAVE, until)
+        except OSError as e:
+            raise Problem(f"OPNsense: {e}") from None
 
     async def _write(self, entry: dict | None, use: str | None, remove: bool = False) -> None:
         body = {"ref": REF, "entry": entry, "use": use, "remove": remove}
-        await self._exec(["/usr/local/bin/php", self.script], json.dumps(body).encode())
+        await self._exec(["/usr/local/bin/php", self.script], json.dumps(body).encode(), until=True)
 
     async def _restart(self) -> None:
         """Über configd: die Weboberfläche läuft danach unabhängig von Rhiza."""
@@ -221,21 +217,61 @@ class WebguiCert:
         """Eintragen, neu starten, nachsehen. -> False = ging nicht, altes Zertifikat läuft wieder."""
         old = conf["certs"].get(REF)
         undo = {"use": conf["ref"], "entry": {k: v.decode("latin-1") for k, v in old.items()} if old and entry else None,
-                "new": old is None, "before": before, "want": want, "port": conf["port"], "after": after, "remove": entry is None}
+                "new": old is None, "now": use, "before": before, "want": want, "port": conf["port"], "after": after,
+                "remove": entry is None, "until": self.clock() + SAVE}
         await asyncio.to_thread(self._note, undo)
         try:
             await self._write(entry, use)
-        except Problem:
-            await asyncio.to_thread(self._note, None)         # Skript ändert bei einem Fehler nichts
-            raise
-        try:
-            await self._restart()
-        except Problem as e:
-            log.warning("OPNsense-Oberfläche: Neustart gemeldet mit Fehler: %s", e)
+        except Problem as e:                                  # trotzdem gespeichert? Nicht lesbar -> Notizzettel bleibt
+            if await self._stored(undo) != "new":
+                await asyncio.to_thread(self._note, None)
+                raise
+            log.warning("OPNsense-Oberfläche: Speichern meldet einen Fehler, gespeichert ist es aber: %s", e)
+        undo["until"] = 0                                     # das Skript ist fertig, darauf muss niemand mehr warten
+        await asyncio.to_thread(self._note, undo)
+        await self._restart_soft()
         return await self._finish(undo)
 
+    async def _restart_soft(self) -> None:
+        try:
+            await self._restart()
+        except Problem as e:                                  # ob sie läuft, zeigt gleich das Nachsehen
+            log.warning("OPNsense-Oberfläche: Neustart gemeldet mit Fehler: %s", e)
+
+    async def _stored(self, undo: dict) -> str:
+        """Was steht jetzt in der config.xml? new = umgestellt, old = wie vorher, other = jemand anderes hat etwas gewählt."""
+        conf = await asyncio.to_thread(read_config, self.config_xml)
+        mine = conf["certs"].get(REF)
+        if conf["ref"] == undo["now"] and (undo["remove"] or (mine and leaf_digest(mine["crt"]) == undo["want"])):
+            return "new"
+        same = undo["remove"] or (undo["new"] and mine is None) or (
+            mine is not None and undo["entry"] is not None and mine["crt"] == undo["entry"]["crt"].encode("latin-1"))
+        return "old" if conf["ref"] == undo["use"] and same else "other"
+
+    async def _resume(self, undo: dict) -> None:
+        """Rest einer Umstellung von vorher (Rhiza endete mittendrin oder das Speichern blieb unklar) zu Ende bringen."""
+        left = undo["until"] + 2 - self.clock()
+        if 0 < left < SAVE + 5:                               # so lange könnte das Skript von damals noch speichern
+            await asyncio.sleep(left)
+        state = await self._stored(undo)
+        if state == "new":
+            if await self._served(undo["port"]) != undo["want"]:
+                await self._restart_soft()
+            await self._finish(undo)                          # ging es schief, gleich noch ein Versuch
+            return
+        if state == "old" and await self._served(undo["port"], page=True) != undo["before"]:
+            await self._restart_soft()                        # schon zurückgestellt, aber noch nicht neu gestartet
+            if not await self._comes_up(undo["port"], undo["before"]):
+                self._down()
+        await asyncio.to_thread(self._note, None)
+
+    @staticmethod
+    def _down():
+        raise Problem("Die OPNsense-Oberfläche antwortet auch mit dem alten Zertifikat nicht – bitte auf der Konsole „configctl webgui "
+                      "restart“ eingeben")
+
     async def _finish(self, undo: dict) -> bool:
-        """Läuft die Oberfläche mit dem neuen Zertifikat? Sonst zurück. Auch für einen Rest von vor dem Neustart."""
+        """Läuft die Oberfläche mit dem neuen Zertifikat? Sonst zurück."""
         if await self._comes_up(undo["port"], undo["want"]):
             self._save(**undo["after"])
             if undo["remove"]:
@@ -243,12 +279,16 @@ class WebguiCert:
             await asyncio.to_thread(self._note, None)
             return True
         log.warning("OPNsense-Oberfläche antwortet mit dem neuen Zertifikat nicht – stelle das alte wieder ein")
-        await self._write(undo["entry"], undo["use"], remove=undo["new"])
-        await self._restart()
-        back = await self._comes_up(undo["port"], undo["before"])
+        try:
+            await self._write(undo["entry"], undo["use"], remove=undo["new"])
+        except Problem as e:
+            if await self._stored(undo) != "old":             # Notizzettel bleibt, der nächste Durchgang versucht es wieder
+                raise Problem(f"Das alte Zertifikat ließ sich noch nicht wieder einstellen, neuer Versuch folgt: {e}") from None
+        await self._restart_soft()
+        if not await self._comes_up(undo["port"], undo["before"]):
+            self._save(failed=undo["want"])
+            self._down()                                      # Notizzettel bleibt: nachsehen, bis sie wieder da ist
         await asyncio.to_thread(self._note, None)
-        if not back:
-            log.error("OPNsense-Oberfläche antwortet auch mit dem alten Zertifikat nicht – bitte auf der Konsole „configctl webgui restart“")
         return False
 
     # ------------------------------------------------------------- ein Durchgang
@@ -259,8 +299,7 @@ class WebguiCert:
             try:
                 undo = await asyncio.to_thread(self._pending)
                 if undo is not None:
-                    # Rhiza endete mittendrin; ging es schief, gleich noch ein Versuch
-                    await self._finish(undo)
+                    await self._resume(undo)
                 o = self.options()
                 await (self._on(o) if o["enabled"] else self._off(o))
             except Problem as e:

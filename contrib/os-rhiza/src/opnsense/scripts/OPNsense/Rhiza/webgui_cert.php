@@ -10,7 +10,8 @@
  *   use     dieses Zertifikat für die Weboberfläche auswählen (muss es geben)
  *   remove  Rhizas Eintrag löschen – außer etwas anderes in der config.xml benutzt ihn
  * Alle anderen Zertifikate bleiben unberührt. stdout: {"changed": bool, "removed": bool}
- * Exit 0 = ok, 2 = Eingabe ungültig, 3 = Speichern fehlgeschlagen, 4 = ausgewähltes Zertifikat gibt es nicht. Bei 2–4 ist nichts geändert.
+ * Exit 0 = ok, 2 = Eingabe ungültig, 3 = Speichern fehlgeschlagen, 4 = ausgewähltes Zertifikat gibt es nicht, 5 = zu spät (--until).
+ * Was danach wirklich in der config.xml steht, liest Rhiza bei jedem Fehler selbst nach.
  */
 
 require_once('script/load_phalcon.php');
@@ -72,6 +73,17 @@ function in_use($node, $ref, $skip)
     return false;
 }
 
+/* --until=<Zeit>: danach nicht mehr anfangen zu speichern – Rhiza wartet dann nicht mehr und hat evtl. schon Neueres */
+function too_late($argv)
+{
+    foreach ($argv as $a) {
+        if (strpos($a, '--until=') === 0) {
+            return time() > (int)substr($a, 8);
+        }
+    }
+    return false;
+}
+
 $in = json_decode(stream_get_contents(STDIN), true);
 $ref = $in['ref'] ?? '';
 $entry = $in['entry'] ?? null;
@@ -89,6 +101,10 @@ if ($entry !== null) {
 $cnf = Config::getInstance();
 try {
     $cnf->lock();                                    // exklusiv + frisch geladen: nichts von anderen geht verloren
+    if (too_late($argv)) {
+        $cnf->unlock();
+        stop(5, 'config.xml war zu lange gesperrt');
+    }
     $root = dom_import_simplexml($cnf->object());
     $doc = $root->ownerDocument;
     $changed = $removed = false;

@@ -1902,11 +1902,14 @@ window.RHIZA_EN = {
 "Im Zertifikat steht kein Name dieser OPNsense ({}) – den Namen unter System → Einstellungen → Verwaltung bei „Alternative Hostnamen“ eintragen": "The certificate contains no name of this OPNsense ({}) – add the name under System → Settings → Administration, “Alternate Hostnames”",
 "In der OPNsense ist inzwischen ein anderes Zertifikat ausgewählt – Rhiza lässt es so. Zum Übernehmen hier aus- und wieder einschalten": "A different certificate is now selected in OPNsense – Rhiza leaves it alone. To take over, switch off and on here",
 "In der OPNsense ist kein gültiges Zertifikat ausgewählt (System → Einstellungen → Verwaltung) – ohne das gäbe es keinen Weg zurück": "No valid certificate is selected in OPNsense (System → Settings → Administration) – without one there would be no way back",
-"{}: keine Antwort nach {} s": "{}: no answer after {} s",
 "Die Oberfläche lief mit dem neuen Zertifikat nicht – das alte ist wieder eingestellt": "The GUI did not work with the new certificate – the old one is active again",
 "Das frühere Zertifikat gibt es nicht mehr – bitte in der OPNsense unter System → Einstellungen → Verwaltung eines auswählen": "The previous certificate no longer exists – please select one in OPNsense under System → Settings → Administration",
 "Die Oberfläche lief mit dem früheren Zertifikat nicht – Rhizas Zertifikat bleibt eingestellt": "The GUI did not work with the previous certificate – Rhiza's certificate stays active",
 "config.xml ist gesperrt": "config.xml is locked",
 "Rhiza ist ein privates Projekt: Nutzung auf eigene Gefahr, ohne Gewährleistung und, soweit das Gesetz es zulässt, ohne Haftung. Bei einem Fehler kann im ganzen Haus das Internet ausfallen, und behoben wird er, wenn Zeit dafür ist. Darum den Weg zurück zum alten DNS-Server kennen.": "Rhiza is a private project: use at your own risk, without warranty and, to the extent permitted by law, without liability. If something breaks, the whole house may lose internet access, and it gets fixed when there is time. So know your way back to your previous DNS server.",
-"Gut zu wissen": "Good to know"
+"Gut zu wissen": "Good to know",
+"Die OPNsense-Oberfläche antwortet auch mit dem alten Zertifikat nicht – bitte auf der Konsole „configctl webgui restart“ eingeben": "The OPNsense web GUI does not answer with the old certificate either – please enter “configctl webgui restart” on the console",
+"Das alte Zertifikat ließ sich noch nicht wieder einstellen, neuer Versuch folgt: {}": "The old certificate could not be restored yet, another attempt follows: {}",
+"keine Antwort nach {} s": "no answer after {} s",
+"config.xml nicht geschrieben ({}, {})": "config.xml not written ({}, {})"
 };

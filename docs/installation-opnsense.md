@@ -194,6 +194,9 @@ Rhiza liest selbst: Unbound-Overrides der OPNsense (`/var/unbound/host_entries.c
 Läuft DHCP bei dir über **Dnsmasq**, die lokale Domain dorthin schicken: Auflösung → Domain-Regeln, z. B.
 `[/lan/]127.0.0.1:53053` (Port so, wie Dnsmasq bei dir lauscht) – diese Variante ist noch nicht ausprobiert.
 
+> **Rechte:** Wer in der OPNsense das Recht „Services: Rhiza DNS“ hat, kann über „Update → Archiv hochladen“ eigene Programme als root
+> starten. Nur Leuten geben, denen du die ganze Firewall anvertraust.
+
 ## 5. Umstieg: Rhiza statt Unbound auf Port 53
 
 Erst, wenn alles passt. Vorher vom PC aus testen: `dig -p 5300 heise.de @192.0.2.1` (192.0.2.1 = Adresse der

@@ -314,6 +314,14 @@ Bei `drill` die Optionen **vor** den Namen schreiben – `drill heise.de @127.0.
 | Log | `/var/log/rhiza.log`, Updates: `/var/log/rhiza-update.log` |
 | Dienst | `configctl rhiza start · stop · restart` bzw. Dienste → Rhiza DNS → Dienst & Sicherung |
 
+### Wer Rhiza in der OPNsense bedienen darf {#rechte}
+
+Neben `root` und Administratoren dürfen das Benutzer mit dem Recht **„Services: Rhiza DNS“** (System → Zugang → Benutzer bzw. Gruppen).
+
+**Dieses Recht ist so viel wert wie root.** Wer es hat, kann unter „Update“ ein eigenes Archiv hochladen, und dessen Programm läuft
+dann als root auf der Firewall. Gib es also nur Leuten, denen du die ganze Firewall anvertraust. Es gibt kein kleineres Recht, mit dem
+man nur zusehen oder nur Filter ändern darf.
+
 ### Eigene Oberfläche auf Port 8053 (optional)
 
 Für Handy/Tablet ohne OPNsense-Anmeldung oder für Hausautomation:
@@ -426,7 +434,8 @@ eingerichtet) eine Gotify-Meldung. „Einspielen“ lädt das Archiv, prüft die
 eigenen Prozess; danach meldet Rhiza „Update eingespielt“. Die letzten 3 Archive bleiben liegen und lassen sich
 wieder einspielen (zurück auf eine ältere Version). Ohne Repo-Zugang: **„Archiv hochladen“**.
 
-Quelle ändern und Hochladen verlangen das Passwort der Oberfläche (in der OPNsense genügt deren Anmeldung).
+Quelle ändern und Hochladen verlangen das Passwort der Oberfläche. In der OPNsense genügt deren Anmeldung mit dem Recht
+„Services: Rhiza DNS“, das damit so viel wert ist wie root (siehe 1.1, „Wer Rhiza in der OPNsense bedienen darf“).
 Einspielen per Knopf geht nur auf der OPNsense; Debian/Ubuntu und Docker zeigen nur an, dass es etwas Neues gibt –
 dort wie bei der Installation `sh install.sh` bzw. `sh rollout.sh root@host` erneut ausführen.
 

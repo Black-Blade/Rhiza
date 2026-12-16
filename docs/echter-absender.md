@@ -163,6 +163,9 @@ werden keine weiteren Pakete gebraucht.
 
 - Der Schlüssel kann **nur melden**, und nur für die Adresse, von der die Meldung selbst kommt. Er öffnet weder die Oberfläche noch das
   Query-Log. Rhiza speichert nur eine Prüfsumme davon.
+- **Setze ein langes Passwort für Rhizas Oberfläche.** Damit der Server melden kann, muss er Rhizas Oberfläche erreichen (Port 8053).
+  Wird der Server gehackt, kann der Angreifer dort Passwörter ausprobieren. Rhiza lässt nur 5 Fehlversuche je Minute zu, ein
+  kurzes Passwort hält das auf Dauer trotzdem nicht. Ganz ohne Passwort stünde ihm die Oberfläche offen.
 - Der Container hat ein einziges Sonderrecht, `NET_ADMIN` zum Mitlesen der Verbindungsliste. Sein Dateisystem ist schreibgeschützt.
 - Die echte Adresse steht nur in Rhizas Abfrageprotokoll und wird mit ihm gelöscht (Einstellungen → Abfrageprotokoll). Mit „Client-IP
   anonymisieren“ wird auch sie gekürzt, der Port fällt weg.

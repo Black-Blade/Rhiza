@@ -3,8 +3,15 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375–0.1.426
+## 16.12.2026 · Version 0.1.375–0.1.429
 
+- **Behoben: Zertifikat für die OPNsense-Oberfläche.** Brauchte die OPNsense zum Speichern länger als 60 Sekunden, vergaß Rhiza den
+  Weg zurück zum alten Zertifikat. Jetzt liest Rhiza nach, was wirklich gespeichert ist, und behält den Rückweg, bis das klar ist.
+  Betraf 0.1.417 bis 0.1.426.
+- **Behoben:** Rhiza bricht das Speichern in der OPNsense nie mehr ab. Mitten im Schreiben hätte das die config.xml beschädigen können.
+- **Echter Absender:** nimmt nur noch blanke IP-Adressen an, ohne angehängten Text.
+- **Anleitung:** Das OPNsense-Recht „Services: Rhiza DNS“ ist so viel wert wie root, und beim „Echten Absender“ braucht Rhizas
+  Oberfläche ein langes Passwort.
 - **Bitte zuerst lesen:** README, Anleitung, Installation und die Seite „Update“ sagen jetzt klar: privates Projekt, Nutzung auf
   eigene Gefahr ohne Haftung, bei einem Fehler kann das Internet im Haus ausfallen, behoben wird er, wenn Zeit ist.
 - **Zertifikat auch für die OPNsense-Oberfläche** (Empfang, Vorgabe aus): Rhiza trägt sein Zertifikat in die OPNsense ein und

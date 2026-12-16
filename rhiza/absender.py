@@ -39,6 +39,13 @@ def key_hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def _ip(s) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """Nur eine blanke Adresse: kein Zusatz hinter „%“ (dort lässt ipaddress beliebigen Text zu), keine Zahl."""
+    if not isinstance(s, str) or len(s) > 45 or "%" in s:
+        raise ValueError
+    return ipaddress.ip_address(s)
+
+
 def parse(body: dict, now: float) -> list[tuple[str, int, str, float]]:
     """{"verbindungen": [[tcp|udp, IP dort, Port dort, echte IP, echter Port, Alter in s]]} ->
     [(proto, IP dort, Port dort, „IP:Port“, Zeit)]; ValueError bei kaputten Daten."""
@@ -49,9 +56,9 @@ def parse(body: dict, now: float) -> list[tuple[str, int, str, float]]:
     for r in rows:
         try:
             proto, nat, nport, ip, port, age = r
-            nat, real = str(ipaddress.ip_address(nat)), ipaddress.ip_address(ip)
-            ports = [int(nport), int(port)]
-            if proto not in ("tcp", "udp") or not all(0 < p < 65536 for p in ports) or not 0 <= float(age) <= 86400:
+            nat, real = str(_ip(nat)), _ip(ip)
+            ports = [nport, port]
+            if not all(type(p) is int for p in ports) or proto not in ("tcp", "udp") or not all(0 < p < 65536 for p in ports) or not 0 <= float(age) <= 86400:
                 raise ValueError
         except (TypeError, ValueError):
             raise ValueError("verbindungen: [tcp|udp, IP, Port, echte IP, echter Port, Alter] erwartet") from None

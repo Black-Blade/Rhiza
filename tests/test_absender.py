@@ -88,9 +88,13 @@ def test_parse_und_split():
     assert parse({"verbindungen": [["tcp", NAT, 5, REAL, 7, 2.5]]}, 100.0) == [("tcp", NAT, 5, f"{REAL}:7", 97.5)]
     for bad in ({"verbindungen": {}}, {"verbindungen": [["tcp", NAT, 5, REAL, 7]]}, {"verbindungen": [["icmp", NAT, 5, REAL, 7, 0]]},
                 {"verbindungen": [["tcp", NAT, 0, REAL, 7, 0]]}, {"verbindungen": [["tcp", NAT, 5, "<b>", 7, 0]]},
+                {"verbindungen": [["tcp", NAT, 5, "fe80::1%" + "x" * 1000, 7, 0]]}, {"verbindungen": [["tcp", "fe80::1%<b>", 5, REAL, 7, 0]]},
+                {"verbindungen": [["tcp", NAT, 5, 5, 7, 0]]}, {"verbindungen": [["tcp", NAT, 5, REAL, "7", 0]]},
+                {"verbindungen": [["tcp", NAT, 5.5, REAL, 7, 0]]}, {"verbindungen": [["tcp", NAT, True, REAL, 7, 0]]},
                 {"verbindungen": [["tcp", NAT, 5, REAL, 7, -1]]}, {"verbindungen": [["tcp", NAT, 5, REAL, 7, float("nan")]]}):
         with pytest.raises(ValueError):
             parse(bad, 100.0)
+    assert parse({"verbindungen": [["udp", NAT, 5, "2001:DB8::1", 7, 0]]}, 100.0) == [("udp", NAT, 5, "[2001:db8::1]:7", 100.0)]
     assert split(f"{REAL}:7") == (REAL, 7) and split("203.0.113.0") == ("203.0.113.0", None)
     assert split("[2001:db8::1]:7") == ("2001:db8::1", 7)
 

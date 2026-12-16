@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 FORMAT = "1"
@@ -213,6 +214,30 @@ class FileStore:
             raise
 
 
+def run_writer(cmd: list[str], data: bytes = b"", wait: float = 60.0, until: bool = False) -> bytes:
+    """Skript ausführen, das die config.xml schreibt -> stdout; OSError mit Grund. Wird **nie** abgebrochen: OPNsense leert die
+    Datei und schreibt sie dann neu – mitten darin beendet bliebe eine halbe config.xml zurück. Damit ein Nachzügler später
+    nichts Altes mehr speichert, bekommt das Skript mit, bis wann es anfangen darf (--until, geprüft unter der Sperre)."""
+    cmd = cmd + [f"--until={time.time() + wait:.0f}"] if until else cmd
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=out, stderr=err, start_new_session=True)
+        try:
+            p.stdin.write(data)
+            p.stdin.close()
+        except BrokenPipeError:                              # Skript schon zu Ende: Grund steht in stderr
+            pass
+        try:
+            p.wait(wait + (15 if until else 0))              # wer kurz vor Schluss anfängt, darf noch fertig speichern
+        except subprocess.TimeoutExpired:
+            raise OSError(f"keine Antwort nach {wait:.0f} s") from None
+        out.seek(0)
+        err.seek(0)
+        text = out.read()
+        if p.returncode != 0:
+            raise OSError(f"Exit {p.returncode}: " + (err.read() or text).decode("utf-8", "replace").strip()[-300:])
+        return text
+
+
 class OpnsenseStore:
     """Knoten OPNsense/rhiza/settings der OPNsense-Konfiguration. Schreiben dauert (PHP, Sperre, Sicherung) –
     darum im Hintergrund (sync = False); gelesen wird immer aus dem Speicher von Settings."""
@@ -248,7 +273,7 @@ class OpnsenseStore:
         cmd = ["/usr/local/bin/php", self.writer] if self.writer.endswith(".php") else [self.writer]
         if quiet:
             cmd.append("--quiet")
-        r = subprocess.run(cmd, input=data, capture_output=True, timeout=120)
-        if r.returncode != 0:
-            msg = (r.stderr or r.stdout).decode("utf-8", "replace").strip()[-300:]
-            raise OSError(f"config.xml nicht geschrieben ({self.writer}, Exit {r.returncode}): {msg}")
+        try:
+            run_writer(cmd, data, wait=120, until=True)
+        except OSError as e:
+            raise OSError(f"config.xml nicht geschrieben ({self.writer}, {e})") from None
