@@ -3,8 +3,10 @@
 Neueste zuerst. Die Versionsnummer `0.1.<Zahl>` zählt jeden Entwicklungsschritt; angegeben ist der Bereich je Tag.
 Die installierte Version steht oben in der Übersicht und unter **Update**.
 
-## 16.12.2026 · Version 0.1.375–0.1.429
+## 16.12.2026 · Version 0.1.375–0.1.435
 
+- **Behoben:** Wurde Rhiza genau während einer Zertifikat-Umstellung von 0.1.417–0.1.426 aktualisiert, blieb die neue Version an der
+  alten Notiz hängen („KeyError: 'until'“ unter Empfang). Jetzt versteht sie diese und bringt die Umstellung zu Ende.
 - **Behoben: Zertifikat für die OPNsense-Oberfläche.** Brauchte die OPNsense zum Speichern länger als 60 Sekunden, vergaß Rhiza den
   Weg zurück zum alten Zertifikat. Jetzt liest Rhiza nach, was wirklich gespeichert ist, und behält den Rückweg, bis das klar ist.
   Betraf 0.1.417 bis 0.1.426.

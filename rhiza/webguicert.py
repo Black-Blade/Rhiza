@@ -142,10 +142,13 @@ class WebguiCert:
     def _pending(self) -> dict | None:
         try:
             with open(self.undo_file, encoding="utf-8") as fh:
-                return json.load(fh)
+                d = json.load(fh)
+            d.setdefault("until", 0)                          # Notizzettel von 0.1.417–0.1.426 kennt diese beiden Felder nicht
+            d.setdefault("now", self.options()["previous"] if d["remove"] else REF)
+            return d
         except FileNotFoundError:
             return None
-        except (OSError, ValueError):
+        except (OSError, ValueError, KeyError, AttributeError):
             log.warning("OPNsense-Oberfläche: %s nicht lesbar – übergangen", self.undo_file)
             self._note(None)
             return None

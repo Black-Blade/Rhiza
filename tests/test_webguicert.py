@@ -221,6 +221,34 @@ def test_rhiza_endet_mittendrin(tmp_path, certs):
     asyncio.run(main())
 
 
+def test_notizzettel_der_ersten_fassung(tmp_path, certs):
+    """Aktualisiert mitten in einer Umstellung von 0.1.417–0.1.426: deren Notizzettel hat weder „until“ noch „now“."""
+    async def main():
+        fw, st, new, put = rig(tmp_path, certs["old"])
+        await fw.start()
+        put(certs["a"])
+
+        async def stop(*a):
+            raise asyncio.CancelledError
+        for on in (True, False):                                                        # beim Einschalten und beim Ausschalten
+            w = new()
+            w.enable(on)
+            w._comes_up = stop
+            with pytest.raises(asyncio.CancelledError):
+                await w.run()
+            d = json.load(open(w.undo_file))
+            del d["until"], d["now"]
+            json.dump(d, open(w.undo_file, "w"))
+            w = new()
+            s = await w.run()
+            assert s["error"] is None and not os.path.exists(w.undo_file)
+            assert fw.state()[0] == (wg.REF if on else "66aa") and st.webgui_cert()["applied"] is on
+        assert list(fw.state()[1]) == ["66aa"]
+        open(w.undo_file, "w").write("[]")                                              # Unsinn: weg damit
+        assert (await new().run())["error"] is None and not os.path.exists(w.undo_file)
+    asyncio.run(main())
+
+
 def test_speichern_meldet_fehler_ist_aber_gespeichert(tmp_path, certs):
     """Die OPNsense braucht zu lange: Rhiza liest nach, was wirklich gespeichert ist, und kennt den Weg zurück weiter."""
     async def main():
