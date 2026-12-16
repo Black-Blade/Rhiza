@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Rhiza</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/en.js" defer></script>
+<script src="/i18n.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <nav class="nav" aria-label="Hauptnavigation">
+    <a class="brand" href="#/uebersicht">
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#44C2A8" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M16 9L16 15M16 15C12 16 8 18 7 23M16 15L16 24M16 15C20 16 24 18 25 23"/><circle cx="16" cy="6" r="3.6" fill="#44C2A8" stroke="none"/><circle cx="7" cy="24" r="2.6" fill="#44C2A8" stroke="none"/><circle cx="16" cy="25" r="2.6" fill="#44C2A8" stroke="none"/><circle cx="25" cy="24" r="2.6" fill="#44C2A8" stroke="none"/></svg>
+      <span class="brand-text"><span class="brand-name">Rhiza</span><span class="brand-sub">DNS · ab Root</span></span>
+    </a>
+    <a class="nav-item" href="#/uebersicht" data-page="uebersicht">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-4H4zM14 7h6V4h-6z"/></svg>Übersicht</a>
+    <a class="nav-item" href="#/abfragen" data-page="abfragen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Query-Log</a>
+    <a class="nav-item" href="#/auffaellig" data-page="auffaellig">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg>Auffällig</a>
+    <div class="nav-sec" id="nav-ablauf">Ablauf einer Anfrage</div>
+    <a class="nav-item" href="#/empfang" data-page="empfang" title="Schritt 1: wie die Anfrage ankommt – DNS, DoT, DoH, DoQ, Client-ID">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg><span class="nav-txt">Empfang<small class="nav-what">wie / wer fragt</small></span><span class="nav-step" aria-hidden="true">1</span></a>
+    <a class="nav-item" href="#/umschreibungen" data-page="umschreibungen" title="Schritt 2: eigene Antworten – vor allen Filtern">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg><span class="nav-txt">Umschreibungen<small class="nav-what">nach Name</small></span><span class="nav-step" aria-hidden="true">2</span></a>
+    <a class="nav-item" href="#/zeitfilter" data-page="zeitfilter" title="Schritt 3: Sperrzeiten für Gruppen und Geräte">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><span class="nav-txt">Zeitfilter<small class="nav-what">nach Gerät + Uhrzeit</small></span><span class="nav-step" aria-hidden="true">3</span></a>
+    <a class="nav-item" href="#/filter" data-page="filter" title="Schritt 4: Filterlisten und eigene Regeln">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg><span class="nav-txt">Filter<small class="nav-what">nach Name</small></span><span class="nav-step" aria-hidden="true">4</span></a>
+    <a class="nav-item" href="#/dienste" data-page="dienste" title="Schritt 5: gesperrte Dienste – @@ in den Filterregeln geht vor">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg><span class="nav-txt">Gesperrte Dienste<small class="nav-what">nach Name</small></span><span class="nav-step" aria-hidden="true">5</span></a>
+    <a class="nav-item" href="#/aufloesung" data-page="aufloesung" title="Schritt 6: Antwort holen – ab Root oder von Upstream-DNS-Servern">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5L6.5 17M12 11.5l5.5 5.5"/></svg><span class="nav-txt">Auflösung<small class="nav-what">holt die Antwort (IP)</small></span><span class="nav-step" aria-hidden="true">6</span></a>
+    <a class="nav-item" href="#/weltkarte" data-page="weltkarte" title="Schritt 7: Länder-Sperre nach der Ziel-Adresse">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span class="nav-txt">Weltkarte<small class="nav-what">nach IP der Antwort</small></span><span class="nav-step" aria-hidden="true">7</span></a>
+    <div class="nav-sec">Verwaltung</div>
+    <a class="nav-item" href="#/clients" data-page="clients">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 010 7M18 14c2 .8 3 3 3 6"/></svg>Clients &amp; Gruppen</a>
+    <a class="nav-item" href="#/cache" data-page="cache">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Cache</a>
+    <a class="nav-item" href="#/domain" data-page="domain">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>Domain</a>
+    <a class="nav-item" href="#/einstellungen" data-page="einstellungen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Einstellungen</a>
+    <a class="nav-item" href="#/update" data-page="update">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Update</a>
+    <button type="button" class="nav-logout" id="logout" hidden>Abmelden</button>
+  </nav>
+  <main class="main" id="main" tabindex="-1">
+    <p class="muted">Lade …</p>
+  </main>
+</div>
+<noscript><p class="noscript">Die Oberfläche braucht JavaScript. Die API liegt unter /api.</p></noscript>
+</body>
+</html>

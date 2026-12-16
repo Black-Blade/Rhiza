@@ -1,0 +1,55 @@
+#!/bin/sh
+#
+# Rhiza – rekursiver DNS-Resolver (Plugin os-rhiza)
+#
+# PROVIDE: rhiza
+# REQUIRE: NETWORKING unbound kea
+# KEYWORD: shutdown
+#
+# /etc/rc.conf.d/rhiza (schreibt OPNsense aus Dienste → Rhiza → Dienst):
+#   rhiza_enable="YES"
+#   rhiza_config="/usr/local/etc/rhiza.toml"     (Vorgabe)
+#
+# daemon(8) startet Rhiza bei einem Absturz nach 5 s neu (-r -R 5), löst sich vom Terminal (-f) und schreibt die
+# Ausgabe nach /var/log/rhiza.log. "service rhiza stop" beendet sauber (SIGTERM ->
+# Rhiza sichert den Cache).
+
+. /etc/rc.subr
+
+name="rhiza"
+rcvar="rhiza_enable"
+load_rc_config $name
+
+: ${rhiza_enable:="NO"}
+: ${rhiza_config:="/usr/local/etc/rhiza.toml"}
+: ${rhiza_dir:="/usr/local/rhiza"}
+: ${rhiza_python:="/usr/local/bin/python3"}
+: ${rhiza_log:="/var/log/rhiza.log"}
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/sbin/daemon"
+command="/usr/sbin/daemon"
+command_args="-f -r -R 5 -P ${pidfile} -o ${rhiza_log} /usr/bin/env PYTHONPATH=${rhiza_dir} ${rhiza_python} -m rhiza -c ${rhiza_config} serve"
+start_precmd="rhiza_prestart"
+extra_commands="health"
+health_cmd="rhiza_health"
+
+rhiza_prestart()
+{
+	mkdir -p /var/db/rhiza
+	chmod 700 /var/db/rhiza
+	if [ ! -r "${rhiza_config}" ] && [ -r /usr/local/etc/rhiza.toml.sample ]; then
+		install -m 600 /usr/local/etc/rhiza.toml.sample "${rhiza_config}"
+	fi
+	if [ ! -r "${rhiza_config}" ]; then
+		err 1 "Konfiguration ${rhiza_config} fehlt"
+	fi
+	chmod 600 "${rhiza_config}"	# pkg kopiert die .sample mit 644 – später steht der Passwort-Hash darin
+}
+
+rhiza_health()
+{
+	/usr/bin/env PYTHONPATH=${rhiza_dir} ${rhiza_python} -m rhiza -c ${rhiza_config} health
+}
+
+run_rc_command "$1"

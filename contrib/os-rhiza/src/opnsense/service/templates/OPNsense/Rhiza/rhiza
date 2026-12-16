@@ -1,0 +1,5 @@
+{% if helpers.exists('OPNsense.rhiza.general.enabled') and OPNsense.rhiza.general.enabled == '1' %}
+rhiza_enable="YES"
+{% else %}
+rhiza_enable="NO"
+{% endif %}

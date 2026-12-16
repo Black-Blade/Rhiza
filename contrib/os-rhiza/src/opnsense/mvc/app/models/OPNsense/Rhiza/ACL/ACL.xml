@@ -1,0 +1,9 @@
+<acl>
+    <page-services-rhiza>
+        <name>Services: Rhiza DNS</name>
+        <patterns>
+            <pattern>ui/rhiza/*</pattern>
+            <pattern>api/rhiza/*</pattern>
+        </patterns>
+    </page-services-rhiza>
+</acl>

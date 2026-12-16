@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+cache.json.gz*
+shadow.jsonl
+.venv/
+.DS_Store
+.pytest_cache/
+rhiza/VERSION
+docs/rhiza-anleitung.html

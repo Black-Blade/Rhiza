@@ -1,0 +1,40 @@
+# Rhiza – Grundkonfiguration (Linux, angelegt von install.sh; Updates überschreiben sie nie).
+# Fast alles stellt man in der Oberfläche ein (http://<diese Maschine>:8053/); was dort gesetzt ist, gilt vor dieser Datei.
+
+[listener]
+# Mehrere Netzwerkkarten/Adressen: besser einzeln eintragen, z. B. ["192.168.5.9:53", "127.0.0.1:53"]
+listen = ["0.0.0.0:53"]
+allow  = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7"]
+
+[rekursion]
+qname_minimization = true
+case_randomization = true
+edns_payload       = 1232
+
+[unbound_ersatz]
+locally_served_zones = true    # private PTR, home.arpa, local. … nie ins Internet
+special_domains      = true    # Firefox-DoH, iCloud Private Relay, DDR
+rebind_protection    = true
+
+[filter]
+filter_list_dir = "/var/lib/rhiza/lists"
+settings_db     = "/var/lib/rhiza/settings.db"
+catalog_file    = "/var/lib/rhiza/filters.json"
+filter_db       = "/var/lib/rhiza/filter.db"
+services_file   = "/var/lib/rhiza/services.json"
+
+[protokoll]
+query_log = "/var/lib/rhiza/queries.db"
+
+[api]
+api_listen = ["0.0.0.0:8053"]   # Oberfläche; erreichbar nur aus den Netzen unter allow
+api_password_hash = ""           # setzt install.sh (Start-Passwort), ändern in der Oberfläche
+
+[cache]
+cache_file = "/var/lib/rhiza/cache.json.gz"
+
+[selbsttest]
+selftest_on_start = true
+
+[weltkarte]
+geoip_file = "/var/lib/rhiza/dbip-city-lite.mmdb"

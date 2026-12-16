@@ -1,0 +1,47 @@
+# Rhiza – Grundkonfiguration für das OPNsense-Plugin os-rhiza.
+# Wird beim ersten Start nach /usr/local/etc/rhiza.toml kopiert und danach nie überschrieben.
+# Fast alles stellt man in der Oberfläche ein (Dienste → Rhiza); was dort gesetzt ist, gilt vor dieser Datei.
+
+[listener]
+listen = ["127.0.0.1:5300"]   # neben Unbound; install.sh trägt bei der Installation alle internen Adressen ein (nie WAN)
+allow  = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"]
+
+[rekursion]
+qname_minimization = true
+case_randomization = true
+edns_payload       = 1232
+
+[unbound_ersatz]
+locally_served_zones = true
+special_domains      = true
+rebind_protection    = true
+unbound_host_entries = "/var/unbound/host_entries.conf"   # Overrides aus Unbound übernehmen
+
+[dhcp]
+kea_leases = "/var/db/kea/kea-leases4.csv"
+kea_config = "/usr/local/etc/kea/kea-dhcp4.conf"
+
+[filter]
+filter_list_dir = "/var/db/rhiza/lists"
+settings_db     = "/var/db/rhiza/settings.db"   # nur noch für die Übernahme beim ersten Start
+settings_xml    = "/conf/config.xml"            # Einstellungen als XML-Felder in OPNsense/rhiza/settings
+catalog_file    = "/var/db/rhiza/filters.json"
+filter_db       = "/var/db/rhiza/filter.db"
+services_file   = "/var/db/rhiza/services.json"
+timezone        = "Europe/Berlin"
+
+[protokoll]
+query_log = "/var/db/rhiza/queries.db"
+
+[api]
+api_listen = []               # eigene Oberfläche im LAN, z. B. ["192.0.2.1:8053"] (Passwort: rhiza passwd)
+# Die OPNsense-Oberfläche spricht über /var/db/rhiza/api.sock (nur root) – dafür ist nichts einzustellen.
+
+[cache]
+cache_file = "/var/db/rhiza/cache.json.gz"
+
+[selbsttest]
+selftest_on_start = true
+
+[weltkarte]
+geoip_file = "/var/db/rhiza/dbip-city-lite.mmdb"

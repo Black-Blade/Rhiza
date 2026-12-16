@@ -1,0 +1,29 @@
+<model>
+    <mount>//OPNsense/rhiza/general</mount>
+    <description>Rhiza DNS</description>
+    <version>0.2.0</version>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <!-- Monit (Dienste → Monit): fragt Rhiza regelmäßig, 3× keine Antwort -> Neustart (General::syncMonit) -->
+        <monit type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </monit>
+        <monit_interval type="OptionField">
+            <Default>30</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <i15 value="15">alle 15 Sekunden</i15>
+                <i30 value="30">alle 30 Sekunden</i30>
+                <i60 value="60">jede Minute</i60>
+                <i120 value="120">alle 2 Minuten</i120>
+                <i300 value="300">alle 5 Minuten</i300>
+            </OptionValues>
+        </monit_interval>
+        <!-- Rhizas Einstellungen selbst: Nachbarknoten OPNsense/rhiza/settings, geschrieben von Rhiza
+             (scripts/OPNsense/Rhiza/settings_write.php) – nicht Teil dieses Modells -->
+    </items>
+</model>

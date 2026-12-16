@@ -1,0 +1,31 @@
+[project]
+name = "rhiza-dns"
+version = "0.1.0"
+description = "Rhiza – rekursiver DNS-Resolver ab den Root-Servern"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Black-Blade" }]
+urls = { Homepage = "https://github.com/Black-Blade/Rhiza" }
+dependencies = ["dnspython>=2.8"]
+
+# Auf OPNsense nur aus dem Paket-Repo: py313-dnspython (Pflicht), py313-h2 (DoH), py313-aioquic (DoQ)
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+rhiza = "rhiza.__main__:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["rhiza*"]
+
+[tool.setuptools.package-data]
+rhiza = ["ui/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

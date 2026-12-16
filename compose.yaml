@@ -1,0 +1,23 @@
+# Rhiza DNS mit Docker Compose:  docker compose up -d --build
+# Start-Passwort der Oberfläche:  docker compose logs rhiza | grep Start-Passwort
+services:
+  rhiza:
+    build: .
+    image: rhiza:latest
+    container_name: rhiza
+    restart: unless-stopped
+    # Host-Netz: Rhiza sieht die echten Client-Adressen (Gruppen, Query-Log) und lauscht direkt auf Port 53.
+    network_mode: host
+    # Ohne Host-Netz stattdessen (network_mode oben entfernen):
+    # ports:
+    #   - "53:53/udp"
+    #   - "53:53/tcp"
+    #   - "8053:8053/tcp"
+    environment:
+      TZ: Europe/Berlin
+      # RHIZA_DNS_PORT: "5300"     # nur beim allerersten Start: anderer DNS-Port (z. B. neben einem anderen DNS)
+    volumes:
+      - rhiza-data:/data
+
+volumes:
+  rhiza-data:

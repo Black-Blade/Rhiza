@@ -1,0 +1,20 @@
+<form>
+    <field>
+        <id>general.enabled</id>
+        <label>Rhiza aktivieren</label>
+        <type>checkbox</type>
+        <help>Startet Rhiza als Dienst (rc.d, Neustart bei Absturz). Grundkonfiguration: /usr/local/etc/rhiza.toml, alles Weitere in den Rhiza-Seiten.</help>
+    </field>
+    <field>
+        <id>general.monit</id>
+        <label>Mit Monit überwachen</label>
+        <type>checkbox</type>
+        <help>Monit fragt Rhiza regelmäßig nach „localhost.“. Antwortet Rhiza 3× hintereinander nicht, startet Monit es neu (hängende Prozesse werden nach 10 s hart beendet); Gotify meldet den Neustart mit Grund. Abstürze fängt der Dienst ohnehin selbst ab. Legt unter Dienste → Monit den Eintrag „rhiza“ an und schaltet Monit ein.</help>
+    </field>
+    <field>
+        <id>general.monit_interval</id>
+        <label>Prüfen</label>
+        <type>dropdown</type>
+        <help>Takt von Monit (gilt für alle Monit-Prüfungen). Jede Prüfung kostet ~0,7 s Rechenzeit; Neustart nach 3 Fehlschlägen, also z. B. nach ~90 s bei „alle 30 Sekunden“.</help>
+    </field>
+</form>

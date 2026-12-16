@@ -1,0 +1,40 @@
+# Rhiza – Grundkonfiguration (Docker, angelegt beim ersten Start im Volume /data; Updates überschreiben sie nie).
+# Fast alles stellt man in der Oberfläche ein (http://<diese Maschine>:8053/); was dort gesetzt ist, gilt vor dieser Datei.
+
+[listener]
+# Mehrere Netzwerkkarten/Adressen: besser einzeln eintragen, z. B. ["192.168.5.9:53", "127.0.0.1:53"]
+listen = ["0.0.0.0:53"]
+allow  = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7"]
+
+[rekursion]
+qname_minimization = true
+case_randomization = true
+edns_payload       = 1232
+
+[unbound_ersatz]
+locally_served_zones = true    # private PTR, home.arpa, local. … nie ins Internet
+special_domains      = true    # Firefox-DoH, iCloud Private Relay, DDR
+rebind_protection    = true
+
+[filter]
+filter_list_dir = "/data/lists"
+settings_db     = "/data/settings.db"
+catalog_file    = "/data/filters.json"
+filter_db       = "/data/filter.db"
+services_file   = "/data/services.json"
+
+[protokoll]
+query_log = "/data/queries.db"
+
+[api]
+api_listen = ["0.0.0.0:8053"]   # Oberfläche; erreichbar nur aus den Netzen unter allow
+api_password_hash = ""           # setzt der erste Start (Start-Passwort, steht im Log und in /data/initial-password), ändern in der Oberfläche
+
+[cache]
+cache_file = "/data/cache.json.gz"
+
+[selbsttest]
+selftest_on_start = true
+
+[weltkarte]
+geoip_file = "/data/dbip-city-lite.mmdb"

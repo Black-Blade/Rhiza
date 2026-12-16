@@ -1,0 +1,22 @@
+<menu>
+    <Services>
+        <Rhiza VisibleName="Rhiza DNS" cssClass="fa fa-sitemap fa-fw">
+            <Uebersicht VisibleName="Übersicht" url="/ui/rhiza/page/uebersicht" order="10"/>
+            <Abfragen VisibleName="Query-Log" url="/ui/rhiza/page/abfragen" order="20"/>
+            <Auffaellig VisibleName="Auffällig" url="/ui/rhiza/page/auffaellig" order="25"/>
+            <Empfang VisibleName="1 Empfang" url="/ui/rhiza/page/empfang" order="30"/>
+            <Umschreibungen VisibleName="2 Umschreibungen" url="/ui/rhiza/page/umschreibungen" order="40"/>
+            <Zeitfilter VisibleName="3 Zeitfilter" url="/ui/rhiza/page/zeitfilter" order="50"/>
+            <Filter VisibleName="4 Filter" url="/ui/rhiza/page/filter" order="60"/>
+            <Dienste VisibleName="5 Gesperrte Dienste" url="/ui/rhiza/page/dienste" order="70"/>
+            <Aufloesung VisibleName="6 Auflösung" url="/ui/rhiza/page/aufloesung" order="80"/>
+            <Weltkarte VisibleName="7 Weltkarte" url="/ui/rhiza/page/weltkarte" order="90"/>
+            <Clients VisibleName="Clients &amp; Gruppen" url="/ui/rhiza/page/clients" order="100"/>
+            <Cache url="/ui/rhiza/page/cache" order="110"/>
+            <Domain url="/ui/rhiza/page/domain" order="120"/>
+            <Einstellungen url="/ui/rhiza/page/einstellungen" order="130"/>
+            <Update url="/ui/rhiza/page/update" order="135"/>
+            <Dienst VisibleName="Dienst &amp; Sicherung" url="/ui/rhiza/general" order="140"/>
+        </Rhiza>
+    </Services>
+</menu>

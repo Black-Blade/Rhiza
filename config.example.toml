@@ -1,0 +1,146 @@
+# Rhiza – Beispielkonfiguration
+# Start:  python -m rhiza serve -c config.toml
+# Alle Werte sind optional; hier stehen die Vorschläge für den Testbetrieb
+# auf der OPNsense neben Unbound (Teil 1 des Plans).
+
+[listener]
+# Testbetrieb: neben Unbound auf Port 5300 (nicht 5353 – das ist mDNS). Später: ["0.0.0.0:53", "[::]:53"]
+listen = ["0.0.0.0:5300"]
+# dns_processes = 3     # mehrere DNS-Prozesse auf demselben Port, je einer pro Kern (1 = nur einer)
+
+# Auflösung: "recursive" = selbst ab Root (Standard), "forward" = an Upstream-DNS-Server weiterleiten
+# (Schreibweise wie AdGuard). Die Oberfläche (Menü „Auflösung“) hat Vorrang.
+# upstream_mode     = "forward"
+# upstream_dns      = ["tls://dns.quad9.net", "https://dns.quad9.net/dns-query", "[/fritz.box/]192.168.178.1"]
+# upstream_strategy = "load_balance"   # oder "parallel"
+# fallback_dns      = ["9.9.9.9"]
+# bootstrap_dns     = []               # leer = Server-Namen selbst ab Root auflösen
+# upstream_timeout  = 3.0
+allow  = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"]
+
+[rekursion]
+ipv6               = false     # kein IPv6 gewollt
+qname_minimization = true
+case_randomization = true
+edns_payload       = 1232      # passt exakt in MTU 1280 (wg0)
+timeout            = 2.0
+concurrency        = 2
+
+[unbound_ersatz]
+locally_served_zones = true    # 192.168.x.x-PTR, home.arpa, local. … nie ins Internet
+special_domains      = true    # Firefox-DoH, iCloud Private Relay, DDR abschalten
+rebind_protection    = true    # öffentliche Namen dürfen nicht auf LAN-Adressen zeigen (wie Unbound)
+# private_addresses  = [...]   # Vorgabe = Unbound-Liste der OPNsense (ohne 127/8 wegen DNSBLs)
+# private_domains    = ["beispiel.de"]   # diese Domains dürfen private Adressen liefern
+# Overrides weiter in der OPNsense-Oberfläche (Unbound → Overrides) pflegen, Rhiza liest die
+# erzeugte Datei und lädt sie bei Änderung neu. [[local]] unten hat Vorrang bei gleichem Namen
+# (wichtig für LANCache: dort steht die Ausnahme für den Cache, in host_entries nicht).
+unbound_host_entries = "/var/unbound/host_entries.conf"
+
+[dhcp]
+# DHCP-Namen direkt aus Kea: Reservierungen (immer) + aktive Leases (bis zum Ablauf) als A und PTR.
+# Die Domain je Subnetz kommt aus kea-dhcp4.conf (domain-name, hier: localdomain).
+# Unbekannte Namen in localdomain beantwortet Rhiza selbst mit NXDOMAIN – nichts geht ins Internet.
+kea_leases = "/var/db/kea/kea-leases4.csv"
+kea_config = "/usr/local/etc/kea/kea-dhcp4.conf"
+# dhcp_domain = "localdomain"  # falls ein Subnetz keine domain-name hat
+# dhcp_ttl    = 60
+
+# Forward-Zonen: eine Zone an einen anderen DNS-Server geben (mit RD, Ergebnis wird gecacht).
+# Haben Vorrang vor lokalen Zonen und Kea. Auf der eigenen OPNsense nicht nötig (Kea liest Rhiza selbst).
+# Beispiel, falls doch ein dnsmasq/Unbound mit den Namen läuft:
+# [forward_zones]
+# "localdomain."          = ["127.0.0.1:53053"]
+# "168.192.in-addr.arpa." = ["127.0.0.1:53053"]
+
+# LANCache: alle bekommen den Cache – nur der Cache selbst löst normal auf
+# (sonst Proxy-Schleife mit HTTP 502).
+[[local]]
+name   = "lancache.steamcontent.com"
+type   = "A"
+value  = "192.168.13.78"
+except = ["192.168.13.78/32"]
+
+# Beispiel für einen internen Namen per CNAME:
+# [[local]]
+# name  = "git.intern"
+# type  = "CNAME"
+# value = "git.example.de."
+
+[filter]
+# AdGuard-Regelsyntax: ||x^ (mit Subdomains), x (nur exakt), hosts-Zeilen, /regex/, @@ Ausnahme,
+# $important $client=IP/CIDR $dnstype $dnsrewrite $denyallow $badfilter. Eigene Einträge
+# ([[local]], Unbound-Overrides, Kea) werden nie gefiltert. CNAME-Ziele werden mitgeprüft.
+filter_rules = [
+  # "||doubleclick.net^",
+  # "@@||ok.doubleclick.net^",
+  # "||youtube.com^$client=192.168.27.0/24",
+]
+filter_lists = [                        # Dateien oder https-URLs (AdGuard-, hosts- oder Domain-Listen)
+  "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt",   # AdGuard DNS filter
+]
+filter_list_dir = "/var/db/rhiza/lists"  # Kopien der URL-Listen (+ .json mit ETag/Stand/Fehler)
+filter_refresh  = 86400                  # URL-Listen täglich erneuern, im Hintergrund
+settings_db     = "/var/db/rhiza/settings.db"   # Listen + eigene Regeln aus der Oberfläche
+catalog_file    = "/var/db/rhiza/filters.json"  # Katalog für „Blocklisten auswählen“
+filter_db    = "/var/db/rhiza/filter.db" # Index der einfachen Regeln auf Platte: 1 Mio. ≈ 9 MB RAM
+blocking_mode = "default"               # 0.0.0.0/:: | null_ip | nxdomain | refused | custom_ip
+blocked_response_ttl = 10
+
+# Gesperrte Dienste: AdGuards Dienste-Liste (142 Dienste, 12 Gruppen) wird zur Laufzeit geladen
+# (täglich), hier zwischengespeichert. IDs z. B. youtube, tiktok, steam, netflix, whatsapp –
+# oder ganze Gruppen: group:streaming, group:gaming, group:social_network …
+services_file = "/var/db/rhiza/services.json"
+timezone      = "Europe/Berlin"
+
+# Beispiel Kinder-VLAN: YouTube/TikTok/Spiele gesperrt, Pause Mo–Fr 15–19 Uhr, Wochenende 10–20 Uhr
+# [[blocked_services]]
+# services = ["youtube", "tiktok", "group:gaming"]
+# clients  = ["192.168.27.0/24"]
+# pause    = { mon = "15:00-19:00", tue = "15:00-19:00", wed = "15:00-19:00", thu = "15:00-19:00",
+#              fri = "15:00-19:00", sat = "10:00-20:00", sun = "10:00-20:00" }
+
+[protokoll]
+# Jede Anfrage: Zeit, Client, Name, Typ, Herkunft (upstream/cache/local/blocked/service …),
+# Antwort, Dauer, Grund. Ansehen: rhiza -c … queries [--blocked] [--summary]
+# 30 Tage bei ~45.000 Anfragen/Tag ≈ 135 MB (gemessen auf der OPNsense).
+query_log      = "/var/db/rhiza/queries.db"
+query_log_days = 30
+
+[api]
+# Oberfläche + Pi-hole-API v6 (Stufe 1) auf demselben Port: http://192.168.5.1:8053/ bzw. …/api
+# Passwort-Hash erzeugen: python3.13 -m rhiza passwd  -> Zeile hier einsetzen.
+# Zugriff nur aus den Netzen unter [listener] allow. Ohne Passwort darf jeder von dort die Sperre abschalten.
+# api_listen        = ["192.168.5.1:8053"]
+# api_password_hash = "pbkdf2_sha256$200000$…"
+api_session_timeout = 1800
+
+[cache]
+cache_file        = "/var/db/rhiza/cache.json.gz"
+cache_max_entries = 50000      # ~66 MB, reicht für ~45.000 Anfragen/Tag locker
+serve_stale       = true
+stale_max_age     = 259200     # 3 Tage
+prefetch          = true
+
+[selbsttest]
+selftest_on_start = true
+selftest_interval = 21600      # alle 6 h
+# Bei Befund Push über Gotify (Token einsetzen):
+# selftest_hook = 'curl -s "http://192.0.2.5:8070/message?token=XXX" -F "title=DNS-Leitung: $RHIZA_STATUS" -F "message=$RHIZA_DETAILS" -F priority=8'
+
+[schatten]
+# Jede Anfrage zusätzlich an den bisherigen Weg – Abweichungen landen in shadow.jsonl
+# shadow_upstream = "192.168.5.1:53"
+shadow_log      = "/var/db/rhiza/shadow.jsonl"
+shadow_sample   = 1.0
+
+[log]
+log_level = "INFO"
+
+[weltkarte]
+# GeoIP: DB-IP „IP to City Lite“ (CC BY 4.0), lädt Rhiza selbst (~60 MB, monatlich neu); leer = aus
+geoip_file = "/var/db/rhiza/dbip-city-lite.mmdb"
+# Standort: Bögen auf der Karte und Laufzeit-Prüfung (Anycast-Server nicht „in den USA“)
+# home_name = "Stuttgart"
+# home_lat  = 48.21
+# home_lon  = 9.02

@@ -1,0 +1,6 @@
+# Laufzeit-Pakete für Linux/Docker – gleiche Versionen wie im OPNsense-Repo (dort py313-*), damit überall dasselbe läuft.
+# dnspython ist Pflicht; h2 (DoH-Server), aioquic (DoQ/DoH3, bringt cryptography mit), httpx (DoH zu Upstreams) optional.
+dnspython==2.8.0
+h2==4.1.0
+aioquic==1.3.0
+httpx==0.28.1

@@ -1,0 +1,7 @@
+# Nur rhiza/ und contrib/ kommen ins Bild – nie lokale Skripte (Zugänge!), Daten oder Tests
+*
+!rhiza/
+!contrib/requirements.txt
+!contrib/docker/
+**/__pycache__
+**/*.pyc

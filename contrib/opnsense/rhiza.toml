@@ -1,0 +1,93 @@
+# Rhiza – Testbetrieb auf der OPNsense (Teil 2): neben Unbound auf Port 5300.
+# Unbound und AdGuard laufen unverändert weiter; nur wer gezielt Port 5300 fragt, nutzt Rhiza.
+# Liegt auf der Firewall unter /usr/local/etc/rhiza.toml.
+
+[listener]
+listen = ["192.168.5.1:5300", "127.0.0.1:5300"]   # nur LAN (re0) + lokal
+# dns_processes = 3     # mehrere DNS-Prozesse auf demselben Port, je einer pro Kern (1 = nur einer)
+
+# Auflösung: "recursive" = selbst ab Root (Standard), "forward" = an Upstream-DNS-Server weiterleiten
+# (Schreibweise wie AdGuard). Die Oberfläche (Menü „Auflösung“) hat Vorrang.
+# upstream_mode     = "forward"
+# upstream_dns      = ["tls://dns.quad9.net", "https://dns.quad9.net/dns-query", "[/fritz.box/]192.168.178.1"]
+# upstream_strategy = "load_balance"   # oder "parallel"
+# fallback_dns      = ["9.9.9.9"]
+# bootstrap_dns     = []               # leer = Server-Namen selbst ab Root auflösen
+# upstream_timeout  = 3.0
+allow  = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"]
+
+[rekursion]
+ipv6               = false     # kein IPv6 gewollt
+qname_minimization = true
+case_randomization = true
+edns_payload       = 1232
+timeout            = 2.0
+
+[unbound_ersatz]
+locally_served_zones = true
+special_domains      = true
+rebind_protection    = true
+unbound_host_entries = "/var/unbound/host_entries.conf"   # Overrides weiter in der OPNsense-Oberfläche
+
+[dhcp]
+kea_leases = "/var/db/kea/kea-leases4.csv"
+kea_config = "/usr/local/etc/kea/kea-dhcp4.conf"
+
+# LANCache: alle bekommen den Cache – nur der Cache selbst löst normal auf (sonst HTTP 502).
+[[local]]
+name   = "lancache.steamcontent.com"
+type   = "A"
+value  = "192.168.13.78"
+except = ["192.168.13.78/32"]
+
+[filter]
+# Rhiza filtert mit den Listen unten. Für die übrigen VLANs filtert weiter AdGuard (bis Umstiegsschritt 3).
+filter_rules  = []
+# Dateien oder https-URLs; URLs werden täglich im Hintergrund erneuert (304, wenn unverändert)
+filter_lists  = []          # Listen besser in der Oberfläche (Seite „Filter“) verwalten
+filter_list_dir = "/var/db/rhiza/lists"
+settings_db   = "/var/db/rhiza/settings.db"   # Listen/Regeln aus der Oberfläche (Seite „Filter“)
+catalog_file  = "/var/db/rhiza/filters.json"  # Katalog für „Blocklisten auswählen“ (AdGuard HostlistsRegistry)
+filter_db     = "/var/db/rhiza/filter.db"
+services_file = "/var/db/rhiza/services.json"
+timezone      = "Europe/Berlin"
+
+[protokoll]
+query_log      = "/var/db/rhiza/queries.db"
+query_log_days = 30
+
+[api]
+# Oberfläche + Pi-hole-API: http://192.168.5.1:8053/
+# Passwort setzen:  env PYTHONPATH=/usr/local/rhiza python3.13 -m rhiza passwd --write /usr/local/etc/rhiza.toml
+api_listen = ["192.168.5.1:8053"]
+# api_password_hash = ""
+api_session_timeout = 1800
+
+[cache]
+cache_file        = "/var/db/rhiza/cache.json.gz"
+cache_max_entries = 50000
+serve_stale       = true
+prefetch          = true
+
+[selbsttest]
+selftest_on_start = true
+selftest_interval = 21600
+# selftest_hook = 'curl -s "http://192.0.2.5:8070/message?token=XXX" -F "title=DNS-Leitung: $RHIZA_STATUS" -F "message=$RHIZA_DETAILS" -F priority=8'
+
+[schatten]
+# Jede Anfrage zusätzlich an den bisherigen Weg (Unbound -> AdGuard). Abweichungen -> shadow.jsonl,
+# auswerten mit: python3.13 -m rhiza shadow-report /var/db/rhiza/shadow.jsonl
+shadow_upstream = "127.0.0.1:53"
+shadow_log      = "/var/db/rhiza/shadow.jsonl"
+shadow_sample   = 1.0
+
+[log]
+log_level = "INFO"
+
+[weltkarte]
+# GeoIP: DB-IP „IP to City Lite“ (CC BY 4.0), lädt Rhiza selbst (~60 MB, monatlich neu); leer = aus
+geoip_file = "/var/db/rhiza/dbip-city-lite.mmdb"
+# Standort: Bögen auf der Karte und Laufzeit-Prüfung (Anycast-Server nicht „in den USA“)
+# home_name = "Stuttgart"
+# home_lat  = 48.21
+# home_lon  = 9.02

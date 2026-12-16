@@ -1,0 +1,7 @@
+Rhiza is a DNS resolver written in Python: recursion from the root
+servers, AdGuard-style filter lists, blocked services, time filters,
+per-client groups, rewrites, query log and statistics, DoT/DoH/DoQ.
+
+All Rhiza pages are shown in the OPNsense menu (Services: Rhiza).
+Settings are stored as XML fields in the OPNsense configuration
+(OPNsense/rhiza/settings) and travel with every configuration backup.
